@@ -1,0 +1,9 @@
+{
+  "rules": [
+    { "code": "APPEAL", "description": "استئناف الحكم الابتدائي", "trigger": "judgment", "days": 40, "unit": "days" },
+    { "code": "CASSATION", "description": "الطعن بالنقض", "trigger": "judgment", "days": 60, "unit": "days" },
+    { "code": "OBJECTION", "description": "المعارضة في الحكم الغيابي", "trigger": "notification", "days": 10, "unit": "days" },
+    { "code": "EXHIBITS", "description": "إيداع المستندات التي طلبتها المحكمة", "trigger": "notification", "days": 15, "unit": "days" },
+    { "code": "FEE", "description": "سداد الرسوم القضائية بعد القيد", "trigger": "filing", "days": 7, "unit": "days" }
+  ]
+}
