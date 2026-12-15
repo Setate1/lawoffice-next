@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { addVersionAction } from "@/app/actions";
+import { uploadVersionAction } from "@/app/upload-actions";
 import { D, Forbidden } from "@/components/ui";
 import { canEditCase, canOpenDocuments, clientIp, requireActor } from "@/lib/auth";
 import { t } from "@/lib/i18n";
+import { fileForVersion, filesForDocument } from "@/lib/files";
 import { audit, getDocument, getVersion, versionsFor } from "@/lib/queries";
 import { getLang } from "@/lib/request";
 
@@ -41,7 +43,12 @@ export default async function DocumentDetailPage({
 
   await audit(actor, "VIEW_DOCUMENT", "document", documentId, `version ${current.version_no}`, await clientIp());
 
-  const [versions, edit] = await Promise.all([versionsFor(documentId), canEditCase(actor, doc.case_id)]);
+  const [versions, edit, files] = await Promise.all([
+    versionsFor(documentId),
+    canEditCase(actor, doc.case_id),
+    filesForDocument(documentId),
+  ]);
+  const currentFile = await fileForVersion(current.id);
   const justSaved = query.new === "1";
 
   return (
@@ -78,6 +85,17 @@ export default async function DocumentDetailPage({
               </h2>
               <span className="mono small muted n">sha256 {current.sha256.slice(0, 16)}…</span>
             </div>
+            {currentFile ? (
+              <div className="file-row">
+                <a className="btn tiny ghost" href={`/files/${currentFile.id}`} target="_blank" rel="noreferrer">
+                  {lang === "ar" ? "فتح" : "Open"}{" "}
+                  <span className="n">{currentFile.filename}</span>
+                </a>
+                <span className="muted small n">
+                  {Math.max(1, Math.round(currentFile.byte_size / 1024))} KB · {currentFile.mime_type}
+                </span>
+              </div>
+            ) : null}
             <pre className="doc">{current.body}</pre>
             {current.note && current.note.length > 0 ? (
               <div className="doc-note">
@@ -104,6 +122,24 @@ export default async function DocumentDetailPage({
                 </label>
                 <button className="btn" type="submit">
                   {t(lang, "save_as")} <span className="n">{current.version_no + 1}</span>
+                </button>
+              </form>
+              <form action={uploadVersionAction} className="card-form upload-form">
+                <input type="hidden" name="documentId" value={doc.id} />
+                <div className="form-title">
+                  {t(lang, "version")} <span className="n">{current.version_no + 1}</span>{" "}
+                  {lang === "ar" ? "كملف مرفوع" : "as an uploaded file"}
+                </div>
+                <label className="field">
+                  {lang === "ar" ? "الملف (PDF أو صورة)" : "File (PDF or image)"}
+                  <input type="file" name="File" accept="application/pdf,image/*,text/plain" required />
+                </label>
+                <label className="field">
+                  {t(lang, "change_note")}
+                  <input type="text" name="Note" maxLength={200} placeholder={t(lang, "note_ph")} />
+                </label>
+                <button className="btn" type="submit">
+                  {lang === "ar" ? "رفع الملف" : "Upload"}
                 </button>
               </form>
             </section>

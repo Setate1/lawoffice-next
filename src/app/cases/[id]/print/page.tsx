@@ -1,0 +1,491 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+
+import {
+  bookHearingAction,
+  createDocumentAction,
+  recordEventAction,
+  setCaseStatusAction,
+  setDeadlineStatusAction,
+} from "@/app/actions";
+import { D, Forbidden, StatusBadge, rowStyle } from "@/components/ui";
+import { canBookHearing, canEditCase, canOpenDocuments, canViewCase, clientIp, requireActor } from "@/lib/auth";
+import { codeLabel, detailText, label, t, todayInOffice, toLocalInput, type Lang } from "@/lib/i18n";
+import {
+  audit,
+  auditRows,
+  caseLawyers,
+  deadlinesForCase,
+  documentsForCase,
+  eventsForCase,
+  getCase,
+  hearingsForCase,
+  lawyers,
+} from "@/lib/queries";
+import { getLang } from "@/lib/request";
+
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const found = await getCase(Number(id));
+  return { title: found ? found.case_no : t(await getLang(), "cases_title") };
+}
+
+/** Tomorrow at ten, skipping the Friday/Saturday weekend. */
+function nextWeekdayTen(): string {
+  const [y, m, d] = todayInOffice().split("-").map(Number);
+  const day = new Date(Date.UTC(y, m - 1, d));
+  day.setUTCDate(day.getUTCDate() + 1);
+  while (day.getUTCDay() === 5 || day.getUTCDay() === 6) day.setUTCDate(day.getUTCDate() + 1);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${day.getUTCFullYear()}-${pad(day.getUTCMonth() + 1)}-${pad(day.getUTCDate())}T10:00`;
+}
+
+function DaysLeft({ lang, days }: { lang: Lang; days: number }) {
+  const inner = (
+    <>
+      <span className="n">{days}</span> {t(lang, "days")}
+    </>
+  );
+  if (days < 0) return <span className="badge st-lost">{inner}</span>;
+  if (days <= 7) return <span className="badge st-on_hold">{inner}</span>;
+  return <span className="muted">{inner}</span>;
+}
+
+const STATUSES = ["open", "on_hold", "won", "lost", "closed"];
+const EVENT_TYPES = [
+  ["judgment", "ev_judgment"],
+  ["notification", "ev_notification"],
+  ["filing", "ev_filing"],
+] as const;
+
+export default async function CaseDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ new?: string }>;
+}) {
+  const actor = await requireActor();
+  const lang = await getLang();
+  const { id } = await params;
+  const caseId = Number(id);
+  const query = await searchParams;
+  const newHearingId = query.new ? Number(query.new) : null;
+
+  const found = await getCase(caseId);
+  if (!found) notFound();
+
+  if (!(await canViewCase(actor, caseId))) {
+    await audit(actor, "ACCESS_DENIED", "record", null, `GET /cases/${caseId} (deny_case)`, await clientIp());
+    return <Forbidden lang={lang} needed={t(lang, "deny_case")} />;
+  }
+
+  await audit(actor, "VIEW_CASE", "case", caseId, found.case_no, await clientIp());
+
+  const docsAllowed = await canOpenDocuments(actor, caseId);
+  const [lawyerRows, hearings, deadlines, events, documents, trail, lawyerChoices, edit, book] = await Promise.all([
+    caseLawyers(caseId),
+    hearingsForCase(caseId),
+    deadlinesForCase(caseId),
+    eventsForCase(caseId),
+    docsAllowed ? documentsForCase(caseId) : Promise.resolve([]),
+    docsAllowed ? auditRows(12, "case", caseId) : Promise.resolve([]),
+    lawyers(),
+    canEditCase(actor, caseId),
+    canBookHearing(actor, caseId),
+  ]);
+
+  const defaultLawyer =
+    lawyerRows.find((row) => row.role === "lawyer")?.id ?? lawyerRows[0]?.id ?? 0;
+
+  return (
+    <>
+      <div className="crumbs">
+        <a href="/cases">{t(lang, "nav_cases")}</a> <span>/</span> <span className="n">{found.case_no}</span>
+      </div>
+
+      <div className="page-head case-head">
+        <div>
+          <h1>
+            <span className="n">{found.case_no}</span>
+          </h1>
+          <p className="case-title">{found.title}</p>
+          <p className="muted">
+            {found.client_name} ({label(lang, found.client_kind, "kind")}) · {found.court} · {t(lang, "opened")}{" "}
+            <D lang={lang} value={found.opened_on} />
+          </p>
+        </div>
+        <div className="head-badges">
+          <StatusBadge lang={lang} status={found.status} />
+          <span className="badge type">{label(lang, found.case_type, "ct")}</span>
+          {/* The whole case, laid out for paper: the browser prints it. */}
+          <a className="btn tiny ghost" href={`/cases/${found.id}/print`}>
+            {lang === "ar" ? "تصدير PDF" : "Export PDF"}
+          </a>
+        </div>
+      </div>
+
+      {edit ? (
+        <form action={setCaseStatusAction} className="case-status-form">
+          <input type="hidden" name="caseId" value={found.id} />
+          <label className="field">
+            {t(lang, "case_status")}
+            <select name="status" defaultValue={found.status}>
+              {STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {t(lang, `st_${status}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn tiny" type="submit">
+            {t(lang, "save")}
+          </button>
+        </form>
+      ) : null}
+
+      <div className="case-meta">
+        <div>
+          <span className="k">{t(lang, "lawyers_on_case")}</span>
+          {lawyerRows.length === 0 ? (
+            <>—</>
+          ) : (
+            lawyerRows.map((lawyer, index) => (
+              <span key={lawyer.id}>
+                {lawyer.full_name}
+                {lawyer.role_on_case === "lead" ? <span className="sub"> ({t(lang, "lead")})</span> : null}
+                {index < lawyerRows.length - 1 ? <> · </> : null}
+              </span>
+            ))
+          )}
+        </div>
+        <div>
+          <span className="k">{t(lang, "next_hearing")}</span>
+          {found.next_hearing ? <D lang={lang} value={found.next_hearing} fmt="D d M Y, H:i" /> : <>—</>}
+        </div>
+        <div>
+          <span className="k">{t(lang, "next_deadline")}</span>
+          {found.next_deadline ? <D lang={lang} value={found.next_deadline} /> : <>—</>}
+        </div>
+      </div>
+
+      <div className="grid">
+        <div className="col-main">
+          <section className="card" id="hearings">
+            <div className="card-head">
+              <h2>{t(lang, "hearings")}</h2>
+              <span className="muted small">
+                <span className="n">{hearings.length}</span> {t(lang, "on_record")}
+              </span>
+            </div>
+            <table className="table tight">
+              <thead>
+                <tr>
+                  <th>{t(lang, "th_when")}</th>
+                  <th>{t(lang, "th_court")}</th>
+                  <th>{t(lang, "th_lawyers")}</th>
+                  <th>{t(lang, "th_purpose")}</th>
+                  <th>{t(lang, "th_booked_by")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {hearings.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty">
+                      {t(lang, "no_hearings")}
+                    </td>
+                  </tr>
+                ) : null}
+                {hearings.map((hearing) => (
+                  <tr key={hearing.id} className={newHearingId === hearing.id ? "row-new" : undefined}>
+                    <td>
+                      <D lang={lang} value={hearing.starts_at} fmt="D d M Y, H:i" />
+                      <div className="sub">
+                        <span className="n">{hearing.duration_min}</span> {t(lang, "min")}
+                      </div>
+                    </td>
+                    <td>
+                      {hearing.court}
+                      {hearing.room ? (
+                        <div className="sub">
+                          {t(lang, "room")} <span className="n">{hearing.room}</span>
+                        </div>
+                      ) : null}
+                    </td>
+                    <td>{hearing.lawyer}</td>
+                    <td className="small">{hearing.purpose && hearing.purpose.length > 0 ? hearing.purpose : "—"}</td>
+                    <td className="small muted">{hearing.booked_by}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {book ? (
+              <div className="card-form">
+                <div className="form-title">{t(lang, "book_hearing")}</div>
+                <p className="muted small">{t(lang, "book_hint")}</p>
+                <form action={bookHearingAction}>
+                  <input type="hidden" name="caseId" value={found.id} />
+                  <div className="form-row">
+                    <label className="field">
+                      {t(lang, "starts_at")}
+                      <input type="datetime-local" name="StartsAt" defaultValue={nextWeekdayTen()} />
+                    </label>
+                    <label className="field">
+                      {t(lang, "duration_min")}
+                      <input type="number" name="DurationMin" min={15} max={480} defaultValue={60} />
+                    </label>
+                    <label className="field">
+                      {t(lang, "court")}
+                      <input type="text" name="Court" maxLength={120} defaultValue={found.court} />
+                    </label>
+                    <label className="field">
+                      {t(lang, "room")}
+                      <input type="text" name="Room" maxLength={40} />
+                    </label>
+                    <label className="field">
+                      {t(lang, "lawyer_id")}
+                      <select name="LawyerId" defaultValue={String(defaultLawyer)}>
+                        {lawyerChoices.map((choice) => (
+                          <option key={choice.id} value={choice.id}>
+                            {choice.full_name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field wide">
+                      {t(lang, "purpose")}
+                      <input type="text" name="Purpose" maxLength={200} />
+                    </label>
+                  </div>
+                  <button className="btn" type="submit">
+                    {t(lang, "book_hearing")}
+                  </button>
+                </form>
+              </div>
+            ) : null}
+          </section>
+
+          <section className="card">
+            <div className="card-head">
+              <h2>{t(lang, "deadlines")}</h2>
+              <span className="muted small">{t(lang, "computed_note")}</span>
+            </div>
+            <table className="table tight">
+              <thead>
+                <tr>
+                  <th>{t(lang, "th_rule")}</th>
+                  <th>{t(lang, "th_basis")}</th>
+                  <th>{t(lang, "th_due")}</th>
+                  <th>{t(lang, "th_left")}</th>
+                  <th>{t(lang, "th_status")}</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {deadlines.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="empty">
+                      {t(lang, "no_deadlines")}
+                    </td>
+                  </tr>
+                ) : null}
+                {deadlines.map((deadline, index) => (
+                  <tr key={deadline.id} style={rowStyle(index)}>
+                    <td>
+                      <b className={lang === "ar" ? undefined : "n"}>{codeLabel(lang, deadline.code, "rule")}</b>
+                      <div className="sub">{deadline.description}</div>
+                    </td>
+                    <td>
+                      <D lang={lang} value={deadline.basis_date} />
+                      <div className="sub mono n">
+                        + {deadline.computed_days} {t(lang, "days")}
+                      </div>
+                    </td>
+                    <td>
+                      <b>
+                        <D lang={lang} value={deadline.due_date} />
+                      </b>
+                      <div className="sub">{deadline.event_title}</div>
+                    </td>
+                    <td>
+                      <DaysLeft lang={lang} days={deadline.days_left} />
+                    </td>
+                    <td>
+                      <StatusBadge lang={lang} status={deadline.status} />
+                    </td>
+                    <td className="right nowrap">
+                      {edit && deadline.status === "open" ? (
+                        <form action={setDeadlineStatusAction}>
+                          <input type="hidden" name="deadlineId" value={deadline.id} />
+                          <input type="hidden" name="status" value="done" />
+                          <button className="btn tiny ghost" type="submit">
+                            {t(lang, "mark_done")}
+                          </button>
+                        </form>
+                      ) : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </section>
+
+          <section className="card">
+            <div className="card-head">
+              <h2>{t(lang, "case_events")}</h2>
+              <span className="muted small">{t(lang, "what_starts_clock")}</span>
+            </div>
+            <table className="table tight">
+              <thead>
+                <tr>
+                  <th>{t(lang, "th_date")}</th>
+                  <th>{t(lang, "th_type")}</th>
+                  <th>{t(lang, "th_event")}</th>
+                  <th>{t(lang, "th_deadlines")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {events.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="empty">
+                      {t(lang, "no_events")}
+                    </td>
+                  </tr>
+                ) : null}
+                {events.map((event, index) => (
+                  <tr key={event.id} style={rowStyle(index)}>
+                    <td>
+                      <D lang={lang} value={event.event_date} />
+                    </td>
+                    <td>
+                      <span className="badge type">{label(lang, event.event_type, "ev")}</span>
+                    </td>
+                    <td>
+                      {event.title}
+                      {event.notes && event.notes.length > 0 ? <div className="sub">{event.notes}</div> : null}
+                    </td>
+                    <td className="mono n">{event.deadline_count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {edit ? (
+              <div className="card-form">
+                <div className="form-title">{t(lang, "record_event")}</div>
+                <form action={recordEventAction}>
+                  <input type="hidden" name="caseId" value={found.id} />
+                  <div className="form-row">
+                    <label className="field">
+                      {t(lang, "event_type")}
+                      <select name="EventType" defaultValue="judgment">
+                        {EVENT_TYPES.map(([value, key]) => (
+                          <option key={value} value={value}>
+                            {t(lang, key)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="field">
+                      {t(lang, "event_date")}
+                      <input type="date" name="EventDate" defaultValue={todayInOffice()} />
+                    </label>
+                    <label className="field wide">
+                      {t(lang, "title")}
+                      <input type="text" name="Title" maxLength={200} />
+                    </label>
+                    <label className="field wide">
+                      {t(lang, "notes")}
+                      <textarea name="Notes" rows={2} maxLength={500} />
+                    </label>
+                  </div>
+                  <button className="btn" type="submit">
+                    {t(lang, "save_event")}
+                  </button>
+                </form>
+              </div>
+            ) : null}
+          </section>
+        </div>
+
+        <div className="col-side">
+          <section className="card">
+            <div className="card-head">
+              <h2>{t(lang, "documents")}</h2>
+              {docsAllowed ? <span className="muted small">{t(lang, "every_version")}</span> : null}
+            </div>
+            {docsAllowed ? (
+              <>
+                <ul className="doclist">
+                  {documents.length === 0 ? <li className="empty">{t(lang, "no_docs")}</li> : null}
+                  {documents.map((doc) => (
+                    <li key={doc.id}>
+                      <a href={`/documents/${doc.id}`}>{doc.title}</a>
+                      <div className="sub">
+                        <span className="n">v{doc.version_count}</span> · {t(lang, "saved_on_by")}{" "}
+                        <D lang={lang} value={doc.last_change} /> · {doc.created_by}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                {edit ? (
+                  <div className="card-form">
+                    <div className="form-title">{t(lang, "new_document")}</div>
+                    <form action={createDocumentAction}>
+                      <input type="hidden" name="caseId" value={found.id} />
+                      <label className="field">
+                        {t(lang, "title")}
+                        <input type="text" name="Title" maxLength={200} />
+                      </label>
+                      <label className="field">
+                        {t(lang, "text")}
+                        <textarea name="Body" rows={10} />
+                      </label>
+                      <label className="field">
+                        {t(lang, "change_note")}
+                        <input type="text" name="Note" maxLength={200} placeholder={t(lang, "note_ph")} />
+                      </label>
+                      <button className="btn" type="submit">
+                        {t(lang, "create_document")}
+                      </button>
+                    </form>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="locked">{t(lang, "docs_locked")}</p>
+            )}
+          </section>
+
+          {docsAllowed ? (
+            <section className="card">
+              <div className="card-head">
+                <h2>{t(lang, "audit_trail")}</h2>
+                <span className="muted small">{t(lang, "this_case_only")}</span>
+              </div>
+              <ul className="trail">
+                {trail.length === 0 ? <li className="empty">{t(lang, "none_logged")}</li> : null}
+                {trail.map((row) => (
+                  <li key={row.id}>
+                    <span className="t">
+                      <D lang={lang} value={row.at} fmt="d M H:i" />
+                    </span>{" "}
+                    <b className={lang === "ar" ? undefined : "n"}>{codeLabel(lang, row.action, "act")}</b>{" "}
+                    <span className="muted">{row.username}</span>
+                    <div className="sub">{detailText(lang, row.detail)}</div>
+                  </li>
+                ))}
+              </ul>
+              {actor.role === "owner" ? (
+                <a className="more" href="/audit?entity=case">
+                  {t(lang, "full_audit")} ←
+                </a>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+      </div>
+    </>
+  );
+}

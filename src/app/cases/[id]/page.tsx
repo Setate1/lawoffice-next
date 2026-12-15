@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { uploadToCaseAction } from "@/app/upload-actions";
 import {
   bookHearingAction,
   createDocumentAction,
@@ -101,7 +102,7 @@ export default async function CaseDetailPage({
   return (
     <>
       <div className="crumbs">
-        <a href="/">{t(lang, "nav_cases")}</a> <span>/</span> <span className="n">{found.case_no}</span>
+        <a href="/cases">{t(lang, "nav_cases")}</a> <span>/</span> <span className="n">{found.case_no}</span>
       </div>
 
       <div className="page-head case-head">
@@ -118,6 +119,10 @@ export default async function CaseDetailPage({
         <div className="head-badges">
           <StatusBadge lang={lang} status={found.status} />
           <span className="badge type">{label(lang, found.case_type, "ct")}</span>
+          {/* The whole case, laid out for paper: the browser prints it. */}
+          <a className="btn tiny ghost" href={`/cases/${found.id}/print`}>
+            {lang === "ar" ? "تصدير PDF" : "Export PDF"}
+          </a>
         </div>
       </div>
 
@@ -444,6 +449,36 @@ export default async function CaseDetailPage({
                       </label>
                       <button className="btn" type="submit">
                         {t(lang, "create_document")}
+                      </button>
+                    </form>
+
+                    {/* A file from the phone: the picker offers the camera and
+                        the gallery, and the bytes are stored in the database,
+                        because a deployment's own filesystem is thrown away. */}
+                    <form action={uploadToCaseAction} className="upload-form">
+                      <input type="hidden" name="caseId" value={found.id} />
+                      <div className="form-title">
+                        {lang === "ar" ? "رفع ملف (PDF أو صورة)" : "Upload a file (PDF or image)"}
+                      </div>
+                      <label className="field">
+                        {t(lang, "title")}
+                        <input
+                          type="text"
+                          name="Title"
+                          maxLength={200}
+                          placeholder={lang === "ar" ? "اسم المستند (اختياري)" : "Document name (optional)"}
+                        />
+                      </label>
+                      <label className="field">
+                        {lang === "ar" ? "الملف" : "File"}
+                        <input type="file" name="File" accept="application/pdf,image/*,text/plain" required />
+                      </label>
+                      <label className="field">
+                        {t(lang, "change_note")}
+                        <input type="text" name="Note" maxLength={200} placeholder={t(lang, "note_ph")} />
+                      </label>
+                      <button className="btn" type="submit">
+                        {lang === "ar" ? "رفع الملف" : "Upload"}
                       </button>
                     </form>
                   </div>

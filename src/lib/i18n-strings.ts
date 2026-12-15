@@ -239,7 +239,22 @@ export const EN: Record<string, string> = {
   "name": "Name",
   "err_required": "This field is required.",
   "err_invalid": "Enter a valid value.",
-  "company": "company",
+  "company": "company",  // Dashboard (the signed-in landing page).
+  "nav_dashboard": "Overview",
+  "dash_title": "Overview",
+  "dash_sub_owner": "A quick look at the office.",
+  "dash_sub_lawyer": "A quick look at your cases.",
+  "dash_sub_secretary": "A quick look at cases and hearings.",
+  "dash_stat_cases": "Cases",
+  "dash_stat_open": "Open cases",
+  "dash_stat_week": "Due within a week",
+  "dash_next_hearings": "Next hearings",
+  "dash_due_week": "Due this week",
+  "dash_no_hearings": "No upcoming hearings.",
+  "dash_none_week": "Nothing due within a week.",
+  "dash_more_due": "All deadlines",
+  "all_cases": "All cases",
+
 };
 
 // Arabic interface strings (the default language).
@@ -515,7 +530,22 @@ export const AR: Record<string, string> = {
   "rule_DOCUMENTS": "إيداع المستندات",
   "rule_EXHIBITS": "إيداع المستندات",
   "rule_OBJECTION": "معارضة",
-  "rule_FEE": "رسوم قضائية",
+  "rule_FEE": "رسوم قضائية",  // Dashboard (the signed-in landing page).
+  "nav_dashboard": "لوحة المتابعة",
+  "dash_title": "لوحة المتابعة",
+  "dash_sub_owner": "نظرة سريعة على المكتب.",
+  "dash_sub_lawyer": "نظرة سريعة على قضاياك.",
+  "dash_sub_secretary": "نظرة سريعة على القضايا والجلسات.",
+  "dash_stat_cases": "القضايا",
+  "dash_stat_open": "قضايا مفتوحة",
+  "dash_stat_week": "مستحقة خلال أسبوع",
+  "dash_next_hearings": "الجلسات القادمة",
+  "dash_due_week": "مستحقات هذا الأسبوع",
+  "dash_no_hearings": "لا توجد جلسات قادمة.",
+  "dash_none_week": "لا توجد مستحقات خلال أسبوع.",
+  "dash_more_due": "كل المواعيد",
+  "all_cases": "كل القضايا",
+
 };
 
 // Arabic month names, swapped into a formatted date.

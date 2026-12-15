@@ -96,3 +96,40 @@
   }
   window.addEventListener('pageshow', labelTables);
 })();
+
+/* Installing it on the phone.
+   The page carries the manifest link, the theme colour and the icon iOS uses
+   from here, and registers the service worker. The worker caches the
+   stylesheet, the script, the fonts and the icons only: a page in this app is
+   built for whoever is signed in, so no page is ever cached. */
+(function () {
+  var head = document.head;
+  if (!head) return;
+
+  function add(tagName, attrs) {
+    var tag = document.createElement(tagName);
+    for (var name in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, name)) tag.setAttribute(name, attrs[name]);
+    }
+    head.appendChild(tag);
+    return tag;
+  }
+
+  if (!document.querySelector('link[rel="manifest"]')) {
+    add('link', { rel: 'manifest', href: '/manifest.webmanifest' });
+  }
+  if (!document.querySelector('meta[name="theme-color"]')) {
+    add('meta', { name: 'theme-color', content: '#0a0a0b' });
+  }
+  if (!document.querySelector('link[rel="apple-touch-icon"]')) {
+    add('link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' });
+  }
+
+  var secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if ('serviceWorker' in navigator && secure) {
+    window.addEventListener('load', function () {
+      // A browser that refuses the worker still gets the whole app.
+      navigator.serviceWorker.register('/sw.js').catch(function () {});
+    });
+  }
+})();

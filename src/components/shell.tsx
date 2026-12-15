@@ -3,7 +3,8 @@ import type { Actor } from "@/lib/auth";
 import { RoleBadge } from "./ui";
 
 const ITEMS = [
-  { href: "/", key: "nav_cases" },
+  { href: "/", key: "nav_dashboard" },
+  { href: "/cases", key: "nav_cases" },
   { href: "/hearings", key: "nav_agenda" },
   { href: "/deadlines", key: "nav_deadlines" },
   { href: "/admin/users", key: "nav_users", ownerOnly: true },
