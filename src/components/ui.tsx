@@ -4,7 +4,15 @@ import { direction, formatDate, isRtl, label, t, type Lang } from "@/lib/i18n";
 import { FlashClear } from "./flash-clear";
 import type { FlashBox } from "@/lib/flash";
 
-/** A date or time in an LTR island, so an Arabic sentence never reorders it. */
+/** A date or time in its own island, so an Arabic sentence never reorders it.
+ *
+ *  The island keeps the page's own direction for anything that carries an
+ *  Arabic month name. Forcing `direction: ltr` on "17 ديسمبر 2026" is what put
+ *  the month in front of the day: an LTR run lays the digits down first and
+ *  the Arabic word after them, so the date read as month-year-day. A value
+ *  with no Arabic letters in it (a time, a bare date, a case number) still
+ *  reads left to right, which is what it is. The isolation itself comes from
+ *  the `.n` class and is unchanged. */
 export function D({
   lang,
   value,
@@ -15,7 +23,13 @@ export function D({
   fmt?: string;
 }) {
   if (!value) return <>—</>;
-  return <span className="n">{formatDate(lang, value, fmt)}</span>;
+  const text = formatDate(lang, value, fmt);
+  const arabicMonth = /[\u0600-\u06FF]/.test(text);
+  return (
+    <span className="n" style={arabicMonth ? { direction: "inherit" } : undefined}>
+      {text}
+    </span>
+  );
 }
 
 /** A number in an LTR island. */
