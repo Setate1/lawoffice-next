@@ -48,3 +48,51 @@
     setTimeout(settle, 1500);
   }, true);
 })();
+
+/* Column headings, carried down to the cells.
+   On a phone the stylesheet turns each table row into a card and hides the
+   heading row, so every cell has to say which column it came from. This
+   copies each heading onto the cells under it as data-label; the stylesheet
+   prints it above the value with `content: attr(data-label)`. It also marks
+   the cell that holds the record itself (a case number, a name) so the card
+   opens with a title line instead of a label. Nothing here changes the data
+   or the order of anything: it only adds attributes the stylesheet reads. */
+(function () {
+  function tidy(text) { return (text || '').replace(/\s+/g, ' ').trim(); }
+
+  function labelTables() {
+    var tables = document.querySelectorAll('table.table');
+    for (var t = 0; t < tables.length; t++) {
+      var table = tables[t];
+      var heads = table.querySelectorAll('thead th');
+      if (!heads.length) continue;
+      var labels = [];
+      for (var h = 0; h < heads.length; h++) labels.push(tidy(heads[h].textContent));
+
+      var rows = table.querySelectorAll('tbody tr');
+      for (var r = 0; r < rows.length; r++) {
+        var cells = rows[r].children;
+        for (var c = 0; c < cells.length; c++) {
+          var cell = cells[c];
+          if (!cell.tagName || cell.tagName !== 'TD') continue;
+          if (cell.hasAttribute('colspan')) continue;
+          var label = labels[c] || '';
+          // "#" is the audit log's row number, not a column worth a label.
+          if (label && label !== '#') cell.setAttribute('data-label', label);
+          else cell.removeAttribute('data-label');
+          if (label === '#') cell.classList.add('cell-num');
+          if (c === 0 && (cell.querySelector('a.case-no') || cell.querySelector('b'))) {
+            cell.classList.add('cell-lead');
+          }
+        }
+      }
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', labelTables);
+  } else {
+    labelTables();
+  }
+  window.addEventListener('pageshow', labelTables);
+})();

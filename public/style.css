@@ -330,6 +330,40 @@ textarea { resize: vertical; font-family: inherit; }
 .btn.tiny { padding: 4px 10px; font-size: 12px; }
 .btn.wide { width: 100%; margin-top: 6px; }
 
+/* ---------- a button answers the finger ----------
+   Pressed, it sinks a little and gathers brass light under itself, so a tap
+   is acknowledged even when the next page takes a moment to arrive. Released,
+   it springs back through the transform transition above. Buttons inside a
+   table card and the small row actions get the same signal: they are .btn
+   too. Reduced motion keeps the light and drops the movement. */
+@keyframes btn-press {
+  0%   { transform: translateY(0) scale(1); }
+  40%  { transform: translateY(2px) scale(.95); }
+  100% { transform: translateY(1px) scale(.965); }
+}
+.btn:active {
+  animation: btn-press .16s var(--ease) both;
+  transform: translateY(1px) scale(.965);
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%);
+  box-shadow:
+    0 0 0 3px rgba(211, 160, 74, .22),
+    0 0 24px 3px rgba(211, 160, 74, .50),
+    0 8px 18px -12px rgba(0, 0, 0, .9);
+}
+/* A brass button keeps its dark label while it is hovered or pressed: the
+   plain `a:hover` rule below would otherwise turn the text light gold on a
+   brass background, which is exactly when it must stay legible. */
+.btn:hover, .btn:active { color: var(--brand-ink); }
+.btn.ghost:active {
+  background: rgba(226, 205, 170, .20);
+  box-shadow:
+    0 0 0 3px rgba(226, 205, 170, .16),
+    0 0 20px 2px rgba(226, 205, 170, .22);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, .btn.ghost:active { animation: none; transform: none; }
+}
+
 /* ---------- banners ---------- */
 .banner {
   border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: 13.5px;
@@ -385,3 +419,174 @@ table.mini b { color: var(--ink); font-weight: 600; }
 
 /* Arabic letters must join: no letter-spacing, no case transforms. */
 body.lang-ar *, body.lang-ar *::placeholder { letter-spacing: 0 !important; text-transform: none !important; }
+
+/* =====================================================================
+   Phones and small tablets
+   Below 860px the top bar stops trying to hold every link and the account
+   line in one row: the account line goes on top and the links become a
+   strip that scrolls sideways. Below 720px the data tables stop being
+   tables. Each row becomes a card and every cell carries its own label,
+   taken from the column heading (see public/app.js), so nothing has to be
+   read across a column that has slid off the screen. Nothing here changes
+   the desktop layout: every rule is inside a max-width query.
+   ===================================================================== */
+
+@media (max-width: 860px) {
+  .bar { flex-direction: column; align-items: stretch; gap: 0; height: auto; }
+  .who {
+    order: -1;
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 4px 10px; padding: 9px 0 8px; font-size: 12.5px;
+  }
+  .who .name { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .quiet { margin-inline-start: auto; padding: 4px 2px; }
+  .topbar nav {
+    order: 0; flex: 0 0 auto;
+    display: flex; gap: 2px;
+    overflow-x: auto; overflow-y: hidden;
+    white-space: nowrap;
+    margin-inline: -14px; padding-inline: 14px;
+    border-top: 1px solid var(--line-2);
+    scrollbar-width: none; -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .topbar nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  .topbar nav a {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center;
+    min-height: 46px; padding: 0 12px; font-size: 13.5px;
+  }
+}
+
+/* Between a phone and a desktop the table still fits, but only just: the
+   columns squeeze and a date breaks over three lines. Slightly smaller type
+   and tighter cells keep every row to two lines. */
+@media (min-width: 721px) and (max-width: 980px) {
+  .table { font-size: 12.5px; }
+  .table th { padding: 9px 10px; }
+  .table td { padding: 10px 10px; }
+  .table.tight td { padding: 9px 10px; }
+  .table.tight th { padding: 8px 10px; }
+}
+
+@media (max-width: 720px) {
+  /* ---------- the page ---------- */
+  .wrap { padding-inline: 14px; }
+  main { padding: 18px 0 40px; min-height: 0; }
+  .page-head { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 14px; }
+  .page-head h1 { font-size: 23px; }
+  .page-head p { font-size: 13px; }
+  .head-tools { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .head-tools > .btn { flex: 1 1 100%; }
+  .head-badges { justify-content: flex-start; }
+  .crumbs { font-size: 12px; line-height: 1.7; }
+  .card { border-radius: 14px; margin-bottom: 14px; }
+  .card-head { flex-wrap: wrap; gap: 2px 10px; padding: 13px 15px; }
+  .card-head h2 { font-size: 17px; }
+  .card-head .mono { overflow-wrap: anywhere; }
+  .card-form { padding: 13px 15px 16px; }
+  .error-card { padding: 22px 18px; }
+
+  /* ---------- search and filter rows ---------- */
+  .search { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .search input { flex: 1 1 60%; width: auto; min-width: 0; }
+  .search select { flex: 1 1 100%; width: 100%; min-width: 0; }
+  .search .btn { flex: 1 1 auto; }
+
+  /* ---------- controls you can hit with a thumb ---------- */
+  input, select, textarea { font-size: 16px; min-height: 44px; padding: 10px 12px; }
+  textarea { min-height: 96px; padding: 11px 12px; }
+  input[type=checkbox] { min-height: 0; width: auto; }
+  .field { font-size: 12.5px; margin-bottom: 12px; }
+  .field input, .field select, .field textarea { font-size: 16px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 10px 16px;
+  }
+  .btn.tiny { min-height: 38px; }
+  .card-form .btn { width: 100%; }
+  .checkgroup div div { display: block; margin-inline-end: 0; padding: 4px 0; }
+  .checkgroup input[type=checkbox] { min-width: 20px; min-height: 20px; }
+
+  /* ---------- the case page, top to bottom ---------- */
+  .case-meta { flex-direction: column; gap: 10px; padding: 12px 15px; }
+  .case-status-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-bottom: 14px; }
+  .case-status-form .field { flex: 1 1 100%; margin-bottom: 0; }
+  .case-status-form .btn { flex: 1 1 100%; }
+  .case-title { font-size: 16px; }
+  .doclist, .trail, .versions { padding: 6px 15px 12px; }
+  .more { padding: 0 15px 12px; }
+  pre.doc { padding: 16px; font-size: 14.5px; line-height: 1.85; max-height: none; overflow: visible; }
+  .doc-note { padding: 10px 16px; }
+  .locked { padding: 16px; }
+
+  /* ---------- tables become cards ----------
+     The heading row is hidden and each cell prints its column heading above
+     its value. A cell that holds the record itself (the case number, the
+     name) becomes the card's title line, and a cell that holds buttons
+     gets its buttons full width. */
+  .table { display: block; width: 100%; border-collapse: separate; }
+  .table thead { display: none; }
+  .table tbody, .table tfoot { display: block; }
+  .table tbody tr {
+    display: block;
+    margin: 10px 12px;
+    padding: 2px 0 8px;
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .025);
+  }
+  .table tbody tr:last-child { margin-bottom: 14px; }
+  .table tbody tr:hover td { background: none; }
+  .table td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px 14px;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .table td:not([data-label])::before { content: none; }
+  .table td.cell-lead {
+    font-size: 15.5px;
+    font-weight: 600;
+    padding: 12px 14px 9px;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .table td.cell-lead::before { content: none; }
+  .table td.cell-lead + td { padding-top: 10px; }
+  .table td.cell-num { font-size: 11.5px; color: var(--muted); padding: 5px 14px 0; }
+  /* A number or a time sits in its own left-to-right island (.n) so the
+     surrounding sentence cannot reorder it. In a card that island would
+     line up against the far edge of the screen instead of under its label,
+     so inside a card it takes the card's own alignment. */
+  .table td .sub { text-align: inherit; }
+  html[dir="rtl"] .table td.n, html[dir="rtl"] .table td .n { text-align: right; }
+  html[dir="ltr"] .table td.n, html[dir="ltr"] .table td .n { text-align: left; }
+  .table td.empty, .table td[colspan] { padding: 22px 16px; text-align: center; }
+  .table.tight td { padding: 7px 14px; }
+  .table.tight td.cell-lead { padding: 12px 14px 9px; }
+  .table .sub { font-size: 12.5px; }
+
+  /* the buttons inside a card go full width, one under the other */
+  .table td form.inline { display: block; }
+  .table td form.inline + form.inline { margin-top: 6px; }
+  .table td .btn, .table td .btn.tiny { width: 100%; margin-top: 2px; }
+  .table td .rule-form { display: flex; flex-wrap: wrap; gap: 8px; justify-content: stretch; }
+  .table td .rule-form input.num { flex: 1 1 84px; width: auto; }
+  .table td .rule-form select { flex: 1 1 120px; width: auto; }
+  .table td .rule-form .btn { flex: 1 1 100%; width: 100%; }
+
+  /* ---------- login ---------- */
+  .login-wrap { padding-top: 4vh; }
+  .login-card { width: 100%; max-width: 400px; padding: 24px 20px 20px; border-radius: 18px; }
+  .login-title { font-size: 20px; }
+}
