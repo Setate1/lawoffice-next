@@ -1,0 +1,695 @@
+/* =====================================================================
+   Mansour & Partners - case management
+   Two colours, and only two: a near-black ground and brass. Everything else
+   is that brass at a lower opacity, or neutral warm grey for text.
+   Change the variables below and the whole interface follows.
+   ===================================================================== */
+:root {
+  /* ---- the two colours of the background ---- */
+  --bg-black: #0a0a0b;
+  --bg-brass: #b98a3e;
+
+  /* ---- text ---- */
+  --ink: #f3ede1;
+  --ink-2: #d9d2c4;
+  --muted: #a49b8b;
+
+  /* ---- surfaces: dark glass sitting on the background ---- */
+  --card: rgba(36, 33, 28, .82);
+  --card-flat: rgba(30, 27, 23, .90);
+  --glass: rgba(16, 15, 14, .82);
+  --line: rgba(226, 205, 170, .22);
+  --line-2: rgba(226, 205, 170, .12);
+
+  /* ---- brass, for buttons and the active state ---- */
+  --brand: #d3a04a;
+  --brand-2: #b07f2e;
+  --brand-3: #e6bb6c;
+  --brand-ink: #17130c;
+
+  /* ---- status, kept readable on dark glass ---- */
+  --green: #93e0b3;
+  --red: #f09a8d;
+  --amber: #f0c479;
+  --blue: #b9cbea;
+
+  --sans: "Cairo", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --serif: "Noto Naskh Arabic", Georgia, "Times New Roman", serif;
+  --ease: cubic-bezier(.2, .7, .3, 1);
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html { min-height: 100%; color-scheme: dark; background: linear-gradient(155deg, #191410 0%, #0a0a0b 46%, #120f0b 100%) fixed; }
+
+body {
+  position: relative;
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  background-color: transparent;
+  background-image: none;
+  animation: fadein .25s ease-out both;
+}
+
+/* ---------- the ground moves ----------
+   Brass glow and a soft crossing band, kept behind all content. */
+.ground-glow, .ground-sweep {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.ground-glow {
+  background: radial-gradient(48% 55% at 50% 50%, rgba(185,138,62,.62), rgba(185,138,62,.30) 42%, rgba(185,138,62,.10) 68%, transparent 88%);
+  animation: ground-drift 2.5s ease-in-out infinite alternate;
+}
+.ground-sweep {
+  background: linear-gradient(108deg, transparent 20%, rgba(185,138,62,.12) 35%, rgba(185,138,62,.30) 49%, rgba(185,138,62,.16) 62%, transparent 78%);
+  animation: ground-sweep 16s linear infinite alternate;
+}
+body > * { position: relative; z-index: 1; }
+@keyframes ground-drift {
+  0% { transform: translate3d(-7%, -5%, 0) scale(.72); opacity: .4; }
+  50% { opacity: 1; }
+  100% { transform: translate3d(7%, 5%, 0) scale(1.18); opacity: .72; }
+}
+@keyframes ground-sweep {
+  from { transform: translateX(-48%); }
+  to { transform: translateX(48%); }
+}
+
+body.lang-ar { font-size: 15.5px; line-height: 1.8; }
+
+h1, h2, h3, .brand {
+  font-family: var(--serif);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.35;
+}
+
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; color: var(--brand-3); }
+
+.wrap { max-width: 1220px; margin: 0 auto; padding-inline: 26px; }
+.muted { color: var(--muted); }
+.small { font-size: 12.5px; }
+.mono { font-family: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+.nowrap { white-space: nowrap; }
+.right { text-align: end; }
+.inline { display: inline; }
+.n { unicode-bidi: isolate; direction: ltr; }
+
+/* ---------- motion ----------
+   One language, everywhere: a thing arrives by fading up a little and settling
+   in from just under its own size, and leaves the same way. Sheets come up
+   slower than the cards sitting on them, and each panel waits a beat for the
+   one before it, so a page assembles instead of snapping. Slow enough to read
+   as polish, never as a loading spinner, and the text never moves while you
+   read it. */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes drop { from { opacity: 0; transform: translateY(-9px); } to { opacity: 1; transform: none; } }
+@keyframes rowin { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes glow { 0% { background: rgba(211, 160, 74, .28); } 70% { background: rgba(211, 160, 74, .12); } 100% { background: transparent; } }
+
+/* a sheet of frosted glass, coming up from just under its own size */
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(11px) scale(.975); }
+  to   { opacity: 1; transform: none; }
+}
+/* a card on that sheet: the same move, shorter */
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(8px) scale(.984); }
+  to   { opacity: 1; transform: none; }
+}
+/* in and out: the page fades in, and steps aside before the next one arrives */
+@keyframes fadein { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fadeout { from { opacity: 1; } to { opacity: 0; } }
+@keyframes lift {
+  from { opacity: 1; transform: none; }
+  to   { opacity: 0; transform: translateY(-10px) scale(.994); }
+}
+
+html.leaving body { animation: fadeout .16s ease-in-out both; }
+html.leaving main { animation: lift .16s ease-in-out both; }
+
+.page-head, .crumbs { animation: rise .3s var(--ease) both; }
+.case-meta { animation: sheet-in .42s var(--ease) both; }
+.card { animation: card-in .4s var(--ease) both; }
+.login-card { animation: sheet-in .55s var(--ease) both; }
+.banner { animation: drop .32s var(--ease) both; }
+
+/* the stagger: each panel waits a beat for the one before it */
+.col-main > .card:nth-child(2), .col-side > .card:nth-child(2), main > .card:nth-child(2) { animation-delay: .05s; }
+.col-main > .card:nth-child(3), .col-side > .card:nth-child(3), main > .card:nth-child(3) { animation-delay: .1s; }
+.col-main > .card:nth-child(4), .col-side > .card:nth-child(4), main > .card:nth-child(4) { animation-delay: .15s; }
+.col-main > .card:nth-child(5), .col-side > .card:nth-child(5), main > .card:nth-child(5) { animation-delay: .2s; }
+
+/* rows arrive after their panel has settled, a line at a time */
+.table tbody tr { animation: rowin .3s var(--ease) both; animation-delay: calc(min(var(--i, 0), 12) * 16ms + 70ms); }
+tr.row-new td, .versions li.row-new { animation: glow 1.9s ease-out both; }
+
+/* ---------- a change eases in, it does not snap ----------
+   Everything that answers the pointer gets the same short transition: the
+   top bar and its links, the buttons and badges, the dashboard tiles, the
+   cards, the table rows and their cells, the document links, the fields. One
+   duration (150ms) and the same curve the rest of the page already uses, so
+   hovering reads as a movement instead of a switch. It runs both ways: the
+   colour fades back out when the pointer leaves.
+   `:where()` keeps the weight at zero, so any component that wants a
+   different timing later can still set its own transition and win. */
+:where(a, button, .btn, .badge, .role, .card, .stat, .lang-toggle, .quiet, .more,
+  .topbar nav a, .doclist li a, .versions a, .file-row, .table tbody tr, .table td,
+  input, select, textarea) {
+  transition:
+    color .15s var(--ease),
+    background-color .15s var(--ease),
+    border-color .15s var(--ease),
+    box-shadow .15s var(--ease),
+    transform .15s var(--ease),
+    opacity .15s var(--ease),
+    translate .15s var(--ease),
+    text-decoration-color .15s var(--ease);
+}
+.btn:hover { transform: translateY(-1px); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---------- top bar ---------- */
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(130%);
+  border-bottom: 1px solid var(--line-2);
+  box-shadow: 0 14px 34px -28px rgba(0, 0, 0, .95);
+}
+.bar { display: flex; align-items: center; gap: 26px; height: 64px; }
+.brand { font-size: 20px; color: var(--ink); }
+.brand span { color: var(--brand); }
+.login-title { font-size: 23px; margin: 0 0 10px; line-height: 1.4; }
+.topbar nav { display: flex; gap: 22px; flex: 1; }
+.topbar nav a {
+  color: var(--ink-2); font-size: 13.5px; padding: 4px 0;
+  border-bottom: 2px solid transparent;
+}
+.topbar nav a:hover { text-decoration: none; color: var(--ink); }
+.topbar nav a.on { color: var(--brand-3); border-bottom-color: var(--brand); }
+.who { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+.who .name { color: var(--ink); }
+.quiet { color: var(--muted); font-size: 12.5px; }
+.lang-toggle {
+  font-size: 12px; padding: 4px 11px; border: 1px solid var(--line);
+  border-radius: 999px; color: var(--brand-3); background: rgba(185, 138, 62, .08);
+}
+.lang-toggle:hover { text-decoration: none; border-color: var(--brand); color: var(--ink); }
+
+.role {
+  font-size: 10.5px; letter-spacing: .4px;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(226, 205, 170, .10); color: var(--ink-2);
+}
+.role.owner { background: rgba(211, 160, 74, .18); color: #eccb92; }
+.role.lawyer { background: rgba(185, 203, 234, .14); color: #c3d2ec; }
+.role.secretary { background: rgba(147, 224, 179, .14); color: #b0e8c8; }
+
+/* ---------- page furniture ---------- */
+main { padding: 28px 0 60px; min-height: calc(100vh - 160px); }
+.page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 18px; }
+.page-head h1 { font-size: 29px; margin: 0 0 4px; }
+.case-title { font-family: var(--serif); font-size: 19px; color: var(--ink-2); margin: -2px 0 6px; }
+.page-head p { margin: 0; font-size: 13.5px; }
+.head-tools { display: flex; gap: 10px; align-items: center; }
+.head-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.crumbs { font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+.crumbs span { color: rgba(226, 205, 170, .35); margin-inline: 4px; }
+.case-meta {
+  display: flex; gap: 34px; flex-wrap: wrap; font-size: 13px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 12px 18px; margin-bottom: 18px;
+  backdrop-filter: blur(14px) saturate(120%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04), 0 18px 40px -32px rgba(0, 0, 0, .9);
+}
+.case-meta .k {
+  display: block; font-size: 10.5px; letter-spacing: .4px;
+  color: var(--muted); margin-bottom: 2px;
+}
+.foot { color: var(--muted); font-size: 12px; padding-bottom: 40px; }
+
+/* ---------- cards: dark glass on the two-colour ground ---------- */
+.card {
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  margin-bottom: 18px; overflow: hidden;
+  backdrop-filter: blur(18px) saturate(122%);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0) 42%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .05),
+    0 24px 60px -40px rgba(0, 0, 0, .95);
+}
+.card-head {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--line-2);
+}
+.card-head h2 { font-size: 18px; margin: 0; }
+.card-form { padding: 15px 18px 18px; border-top: 1px solid var(--line-2); }
+.form-title { font-size: 13px; font-weight: 600; color: var(--ink-2); margin-bottom: 8px; }
+.note-card { margin-top: 4px; }
+.error-card { padding: 30px; }
+.rule-line { font-size: 14px; }
+
+/* ---------- grid ---------- */
+.grid { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+.col-main, .col-side { min-width: 0; }
+@media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+
+/* ---------- tables ---------- */
+.table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.table th {
+  text-align: start; font-size: 11px; letter-spacing: .3px; font-weight: 600;
+  color: var(--muted); padding: 10px 16px;
+  background: rgba(185, 138, 62, .07);
+  border-bottom: 1px solid var(--line-2);
+}
+.table td { padding: 12px 16px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
+.table tbody tr:last-child td { border-bottom: none; }
+.table tbody tr:hover td { background: rgba(185, 138, 62, .06); }
+.table.tight td { padding: 10px 14px; }
+.table.tight th { padding: 9px 14px; }
+.table .sub { color: var(--muted); font-size: 12px; }
+.table .empty { color: var(--muted); text-align: center; padding: 28px; font-size: 13px; }
+.case-no { font-weight: 600; color: var(--ink); }
+.table .num, .rule-form input.num { width: 64px; }
+
+/* ---------- badges ---------- */
+.badge {
+  display: inline-block; font-size: 11px; letter-spacing: .2px;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(226, 205, 170, .10); color: var(--ink-2);
+  white-space: nowrap;
+}
+.badge.type { background: rgba(211, 160, 74, .14); color: #e9c68c; }
+.badge.act { background: rgba(185, 203, 234, .13); color: #c0d0ec; font-family: Consolas, monospace; letter-spacing: 0; }
+/* In Arabic the badge carries the Arabic label of the action, not a code, so it
+   takes the interface font instead of the monospace one. */
+.badge.act.ar { font-family: inherit; }
+.st-open { background: rgba(211, 160, 74, .18); color: #efcb92; }
+.st-on_hold { background: rgba(240, 196, 121, .16); color: var(--amber); }
+.st-won { background: rgba(147, 224, 179, .16); color: var(--green); }
+.st-lost { background: rgba(240, 154, 141, .16); color: var(--red); }
+.st-closed { background: rgba(226, 205, 170, .09); color: #b3ab9d; }
+.st-done { background: rgba(147, 224, 179, .16); color: var(--green); }
+.st-missed { background: rgba(240, 154, 141, .16); color: var(--red); }
+
+/* ---------- forms ---------- */
+input, select, textarea {
+  font: inherit; color: var(--ink); background: rgba(0, 0, 0, .30);
+  border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px; width: 100%;
+}
+input::placeholder, textarea::placeholder { color: #8b8478; }
+input:focus, select:focus, textarea:focus {
+  outline: none; border-color: var(--brand);
+  box-shadow: 0 0 0 3px rgba(211, 160, 74, .18);
+}
+textarea { resize: vertical; font-family: inherit; }
+.field { display: block; font-size: 12px; color: var(--muted); margin-bottom: 10px; }
+.field input, .field select, .field textarea { margin-top: 4px; font-size: 14px; }
+.form-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 14px; }
+.form-row .wide { grid-column: span 3; }
+@media (max-width: 760px) { .form-row { grid-template-columns: 1fr; } .form-row .wide { grid-column: span 1; } }
+.checkgroup { padding: 6px 0 12px; }
+.checkgroup div div { display: inline-block; margin-inline-end: 18px; margin-bottom: 6px; font-size: 13.5px; }
+.checkgroup input[type=checkbox] { width: auto; margin-inline-end: 5px; accent-color: var(--brand); }
+.rule-form { display: flex; gap: 6px; align-items: center; justify-content: flex-end; }
+.rule-form select { width: auto; }
+.search { display: flex; gap: 8px; }
+.search input, .search select { width: auto; min-width: 230px; }
+
+/* ---------- buttons ---------- */
+.btn {
+  position: relative; isolation: isolate;
+  display: inline-block; color: var(--brand-ink); cursor: pointer;
+  background: linear-gradient(135deg, var(--brand-3) 0%, var(--brand) 55%, var(--brand-2) 100%);
+  border: 1px solid rgba(255, 255, 255, .18);
+  padding: 9px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 600;
+  box-shadow: 0 12px 26px -18px rgba(211, 160, 74, .9);
+}
+/* The hover shade is a gradient, and a gradient cannot be interpolated: it
+   would jump. So it sits in a layer of its own on top of the button's own
+   background and fades in, and the label stays above both. */
+.btn::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%);
+  opacity: 0;
+  transition: opacity .15s var(--ease);
+}
+.btn:not(.ghost):hover::before { opacity: 1; }
+.btn:hover { text-decoration: none; }
+.btn.ghost {
+  background: rgba(226, 205, 170, .06); color: var(--ink);
+  border-color: var(--line); box-shadow: none; font-weight: 500;
+}
+.btn.ghost:hover { background: rgba(226, 205, 170, .14); color: #fff; }
+.btn.tiny { padding: 4px 10px; font-size: 12px; }
+.btn.wide { width: 100%; margin-top: 6px; }
+
+/* ---------- a button answers the finger ----------
+   Pressed, it sinks a little and gathers brass light under itself, so a tap
+   is acknowledged even when the next page takes a moment to arrive. Released,
+   it springs back through the transform transition above. Buttons inside a
+   table card and the small row actions get the same signal: they are .btn
+   too. Reduced motion keeps the light and drops the movement. */
+@keyframes btn-press {
+  0%   { transform: translateY(0) scale(1); }
+  40%  { transform: translateY(2px) scale(.95); }
+  100% { transform: translateY(1px) scale(.965); }
+}
+.btn:active {
+  animation: btn-press .16s var(--ease) both;
+  transform: translateY(1px) scale(.965);
+  box-shadow:
+    0 0 0 3px rgba(211, 160, 74, .22),
+    0 0 24px 3px rgba(211, 160, 74, .50),
+    0 8px 18px -12px rgba(0, 0, 0, .9);
+}
+/* A brass button keeps its dark label while it is hovered or pressed: the
+   plain `a:hover` rule below would otherwise turn the text light gold on a
+   brass background, which is exactly when it must stay legible. */
+.btn:hover, .btn:active { color: var(--brand-ink); }
+.btn:active::before { opacity: 1; }
+.btn.ghost:active {
+  background: rgba(226, 205, 170, .20);
+  box-shadow:
+    0 0 0 3px rgba(226, 205, 170, .16),
+    0 0 20px 2px rgba(226, 205, 170, .22);
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn:active, .btn.ghost:active { animation: none; transform: none; }
+}
+
+/* ---------- dashboard ---------- */
+/* The three counts at the top of the landing page. On a phone each one becomes
+   a single line, label then number, instead of a two-up tile grid. */
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.stat {
+  display: block; padding: 16px 18px 14px;
+  background: var(--card); border: 1px solid var(--line-2); border-radius: var(--radius);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .035), rgba(255, 255, 255, 0) 42%);
+  backdrop-filter: blur(18px) saturate(122%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 24px 60px -40px rgba(0, 0, 0, .95);
+  animation: card-in .4s var(--ease) both;
+}
+.stat .k { display: block; font-family: var(--serif); font-size: 31px; line-height: 1.2; color: var(--ink); }
+/* The number is an LTR island, so it needs to be told which edge to sit on:
+   `start` would follow the island's own left-to-right direction. */
+html[dir="rtl"] .stat .k { text-align: right; }
+html[dir="ltr"] .stat .k { text-align: left; }
+.stat .l { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+a.stat:hover {
+  border-color: rgba(211, 160, 74, .42);
+  background-color: rgba(211, 160, 74, .06);
+  /* `translate`, not `transform`: the tile's entrance animation keeps
+     `transform` at its last keyframe, and an animation beats a normal
+     declaration, so a transform here would never be seen. */
+  translate: 0 -2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 26px 50px -34px rgba(211, 160, 74, .55);
+}
+@media (max-width: 720px) {
+  .stats { grid-template-columns: 1fr; gap: 8px; }
+  .stat {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    padding: 12px 15px;
+  }
+  .stat .k { font-size: 24px; }
+  .stat .l { margin-top: 0; font-size: 13px; }
+}
+
+/* ---------- an uploaded file ---------- */
+.file-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 12px 18px; border-bottom: 1px solid var(--line-2);
+}
+.card-form .upload-form { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+.upload-form input[type="file"] { padding: 9px 11px; }
+@media (max-width: 720px) {
+  .file-row { padding: 10px 15px; gap: 6px; }
+  .file-row .btn { width: 100%; }
+  .file-row .btn .n { overflow-wrap: anywhere; }
+}
+
+/* ---------- banners ---------- */
+.banner {
+  border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; font-size: 13.5px;
+  border: 1px solid transparent;
+  backdrop-filter: blur(10px);
+}
+.banner.ok { background: rgba(147, 224, 179, .13); border-color: rgba(147, 224, 179, .32); color: #b6ebcd; }
+.banner.error { background: rgba(240, 154, 141, .13); border-color: rgba(240, 154, 141, .36); color: #f7b6ab; border-inline-start: 3px solid var(--red); }
+.banner.warn { background: rgba(240, 196, 121, .13); border-color: rgba(240, 196, 121, .32); color: #f4d6a0; }
+
+/* ---------- case page bits ---------- */
+.doclist, .trail, .versions { list-style: none; margin: 0; padding: 8px 18px 14px; }
+.doclist li, .versions li { padding: 11px 0; border-bottom: 1px solid var(--line-2); }
+.doclist li:last-child, .versions li:last-child { border-bottom: none; }
+.trail li { padding: 8px 0; border-bottom: 1px solid var(--line-2); font-size: 12.5px; }
+.trail li:last-child { border-bottom: none; }
+.trail .t { color: var(--muted); margin-inline-end: 8px; }
+.trail .sub { color: var(--muted); font-size: 11.5px; }
+.more { display: inline-block; padding: 0 18px 14px; font-size: 12.5px; }
+.locked {
+  margin: 0; padding: 18px; font-size: 13px; color: var(--muted);
+  background: rgba(185, 138, 62, .05); border-top: 1px solid var(--line-2);
+}
+.versions li.on { background: rgba(211, 160, 74, .12); border-radius: 10px; padding-inline: 10px; margin-inline: -10px; }
+.versions li.on a { color: var(--ink); font-weight: 600; }
+
+pre.doc {
+  margin: 0; padding: 24px; white-space: pre-wrap; word-wrap: break-word;
+  font-family: var(--serif); font-size: 15px; line-height: 1.9;
+  color: #ece5d6; background: rgba(8, 8, 8, .5); max-height: 520px; overflow: auto;
+}
+.doc-note { padding: 11px 20px; border-top: 1px solid var(--line-2); font-size: 12.5px; color: var(--muted); }
+
+
+/* ---------- login ---------- */
+.login-wrap { display: flex; justify-content: center; padding-top: 7vh; }
+.login-card {
+  width: 400px; background: var(--card-flat);
+  border: 1px solid var(--line);
+  border-radius: 20px; padding: 32px 32px 24px;
+  backdrop-filter: blur(22px) saturate(122%);
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, .045), rgba(255, 255, 255, 0) 46%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 40px 80px -50px rgba(0, 0, 0, 1);
+}
+.login-head { text-align: center; margin-bottom: 20px; position: relative; }
+.login-head p { margin: 4px 0 10px; font-size: 12.5px; }
+.login-head .lang-toggle { display: inline-block; margin-top: 2px; }
+.demo { margin-top: 22px; border-top: 1px solid var(--line-2); padding-top: 14px; }
+.demo-title { font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+table.mini { width: 100%; font-size: 12.5px; color: var(--muted); }
+table.mini td { padding: 3px 0; }
+table.mini b { color: var(--ink); font-weight: 600; }
+
+/* Arabic letters must join: no letter-spacing, no case transforms. */
+body.lang-ar *, body.lang-ar *::placeholder { letter-spacing: 0 !important; text-transform: none !important; }
+
+/* =====================================================================
+   Phones and small tablets
+   Below 860px the top bar stops trying to hold every link and the account
+   line in one row: the account line goes on top and the links become a
+   strip that scrolls sideways. Below 720px the data tables stop being
+   tables. Each row becomes a card and every cell carries its own label,
+   taken from the column heading (see public/app.js), so nothing has to be
+   read across a column that has slid off the screen. Nothing here changes
+   the desktop layout: every rule is inside a max-width query.
+   ===================================================================== */
+
+@media (max-width: 860px) {
+  .bar { flex-direction: column; align-items: stretch; gap: 0; height: auto; }
+  .who {
+    order: -1;
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 4px 10px; padding: 9px 0 8px; font-size: 12.5px;
+  }
+  .who .name { max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who .quiet { margin-inline-start: auto; padding: 4px 2px; }
+  .topbar nav {
+    order: 0; flex: 0 0 auto;
+    display: flex; gap: 2px;
+    overflow-x: auto; overflow-y: hidden;
+    white-space: nowrap;
+    margin-inline: -14px; padding-inline: 14px;
+    border-top: 1px solid var(--line-2);
+    scrollbar-width: none; -ms-overflow-style: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .topbar nav::-webkit-scrollbar { width: 0; height: 0; display: none; }
+  .topbar nav a {
+    flex: 0 0 auto;
+    display: inline-flex; align-items: center;
+    min-height: 46px; padding: 0 12px; font-size: 13.5px;
+  }
+}
+
+/* Between a phone and a desktop the table still fits, but only just: the
+   columns squeeze and a date breaks over three lines. Slightly smaller type
+   and tighter cells keep every row to two lines. */
+@media (min-width: 721px) and (max-width: 980px) {
+  .table { font-size: 12.5px; }
+  .table th { padding: 9px 10px; }
+  .table td { padding: 10px 10px; }
+  .table.tight td { padding: 9px 10px; }
+  .table.tight th { padding: 8px 10px; }
+}
+
+@media (max-width: 720px) {
+  /* ---------- the page ---------- */
+  .wrap { padding-inline: 14px; }
+  main { padding: 18px 0 40px; min-height: 0; }
+  .page-head { flex-direction: column; align-items: stretch; gap: 12px; margin-bottom: 14px; }
+  .page-head h1 { font-size: 23px; }
+  .page-head p { font-size: 13px; }
+  .head-tools { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .head-tools > .btn { flex: 1 1 100%; }
+  .head-badges { justify-content: flex-start; }
+  .crumbs { font-size: 12px; line-height: 1.7; }
+  .card { border-radius: 14px; margin-bottom: 14px; }
+  .card-head { flex-wrap: wrap; gap: 2px 10px; padding: 13px 15px; }
+  .card-head h2 { font-size: 17px; }
+  .card-head .mono { overflow-wrap: anywhere; }
+  .card-form { padding: 13px 15px 16px; }
+  .error-card { padding: 22px 18px; }
+
+  /* ---------- search and filter rows ---------- */
+  .search { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+  .search input { flex: 1 1 60%; width: auto; min-width: 0; }
+  .search select { flex: 1 1 100%; width: 100%; min-width: 0; }
+  .search .btn { flex: 1 1 auto; }
+
+  /* ---------- controls you can hit with a thumb ---------- */
+  input, select, textarea { font-size: 16px; min-height: 44px; padding: 10px 12px; }
+  textarea { min-height: 96px; padding: 11px 12px; }
+  input[type=checkbox] { min-height: 0; width: auto; }
+  .field { font-size: 12.5px; margin-bottom: 12px; }
+  .field input, .field select, .field textarea { font-size: 16px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 10px 16px;
+  }
+  .btn.tiny { min-height: 38px; }
+  .card-form .btn { width: 100%; }
+  .checkgroup div div { display: block; margin-inline-end: 0; padding: 4px 0; }
+  .checkgroup input[type=checkbox] { min-width: 20px; min-height: 20px; }
+
+  /* ---------- the case page, top to bottom ---------- */
+  .case-meta { flex-direction: column; gap: 10px; padding: 12px 15px; }
+  .case-status-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; margin-bottom: 14px; }
+  .case-status-form .field { flex: 1 1 100%; margin-bottom: 0; }
+  .case-status-form .btn { flex: 1 1 100%; }
+  .case-title { font-size: 16px; }
+  .doclist, .trail, .versions { padding: 6px 15px 12px; }
+  .more { padding: 0 15px 12px; }
+  pre.doc { padding: 16px; font-size: 14.5px; line-height: 1.85; max-height: none; overflow: visible; }
+  .doc-note { padding: 10px 16px; }
+  .locked { padding: 16px; }
+
+  /* ---------- tables become cards ----------
+     The heading row is hidden and each cell prints its column heading above
+     its value. A cell that holds the record itself (the case number, the
+     name) becomes the card's title line, and a cell that holds buttons
+     gets its buttons full width. */
+  .table { display: block; width: 100%; border-collapse: separate; }
+  .table thead { display: none; }
+  .table tbody, .table tfoot { display: block; }
+  .table tbody tr {
+    display: block;
+    margin: 10px 12px;
+    padding: 2px 0 8px;
+    border: 1px solid var(--line-2);
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .025);
+  }
+  .table tbody tr:last-child { margin-bottom: 14px; }
+  .table tbody tr:hover td { background: none; }
+  .table td {
+    display: block;
+    border-bottom: 0;
+    padding: 7px 14px;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .table td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  .table td:not([data-label])::before { content: none; }
+  .table td.cell-lead {
+    font-size: 15.5px;
+    font-weight: 600;
+    padding: 12px 14px 9px;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .table td.cell-lead::before { content: none; }
+  .table td.cell-lead + td { padding-top: 10px; }
+  .table td.cell-num { font-size: 11.5px; color: var(--muted); padding: 5px 14px 0; }
+  /* A number or a time sits in its own left-to-right island (.n) so the
+     surrounding sentence cannot reorder it. In a card that island would
+     line up against the far edge of the screen instead of under its label,
+     so inside a card it takes the card's own alignment. */
+  .table td .sub { text-align: inherit; }
+  html[dir="rtl"] .table td.n, html[dir="rtl"] .table td .n { text-align: right; }
+  html[dir="ltr"] .table td.n, html[dir="ltr"] .table td .n { text-align: left; }
+  .table td.empty, .table td[colspan] { padding: 22px 16px; text-align: center; }
+  .table.tight td { padding: 7px 14px; }
+  .table.tight td.cell-lead { padding: 12px 14px 9px; }
+  .table .sub { font-size: 12.5px; }
+
+  /* the buttons inside a card go full width, one under the other */
+  .table td form.inline { display: block; }
+  .table td form.inline + form.inline { margin-top: 6px; }
+  .table td .btn, .table td .btn.tiny { width: 100%; margin-top: 2px; }
+  .table td .rule-form { display: flex; flex-wrap: wrap; gap: 8px; justify-content: stretch; }
+  .table td .rule-form input.num { flex: 1 1 84px; width: auto; }
+  .table td .rule-form select { flex: 1 1 120px; width: auto; }
+  .table td .rule-form .btn { flex: 1 1 100%; width: 100%; }
+
+  /* ---------- login ---------- */
+  .login-wrap { padding-top: 4vh; }
+  .login-card { width: 100%; max-width: 400px; padding: 24px 20px 20px; border-radius: 18px; }
+  .login-title { font-size: 20px; }
+}
+
+/* ---------- a finger is not a pointer ----------
+   A touch screen has no hover, but a browser still applies :hover to whatever
+   was last tapped, so a tile or a button would stay lit after the tap. Where
+   there is no real pointer, every hover state is put back to its resting
+   look. The press animation is untouched: that one answers the finger. */
+@media (hover: none) {
+  a:hover { text-decoration: none; }
+  .btn:hover { transform: none; }
+  .btn:hover::before, .btn:not(.ghost):hover::before { opacity: 0; }
+  .btn.ghost:hover { background: rgba(226, 205, 170, .06); color: var(--ink); }
+  .topbar nav a:hover { color: var(--ink-2); }
+  .topbar nav a.on:hover { color: var(--brand-3); }
+  .lang-toggle:hover { border-color: var(--line); color: var(--brand-3); }
+  .table tbody tr:hover td { background: none; }
+  a.stat:hover {
+    border-color: var(--line-2);
+    background-color: var(--card);
+    translate: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 24px 60px -40px rgba(0, 0, 0, .95);
+  }
+}
