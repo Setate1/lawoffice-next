@@ -41,7 +41,6 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
           {actor ? <Flashes box={flashes} /> : null}
           {children}
         </main>
-        <footer className="wrap foot">{t(lang, "footer")}</footer>
       </body>
     </html>
   );
