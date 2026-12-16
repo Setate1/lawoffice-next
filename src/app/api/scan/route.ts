@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { canEditCase, getActor } from "@/lib/auth";
 import { allowedType, MAX_FILE_BYTES } from "@/lib/files";
-import { readPaper, scanConfigured } from "@/lib/scan";
+import { readPaper, ScanError, scanConfigured } from "@/lib/scan";
 
 // Reads a photographed paper. The browser sends the photo here, this route
 // checks who is asking and whether they may edit that case, and only then does
@@ -52,7 +52,19 @@ export async function POST(request: Request) {
     const result = await readPaper(bytes, mimeType);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
-    console.error("scan failed:", error);
-    return NextResponse.json({ error: "read_failed" }, { status: 502 });
+    // The reason travels back to the page as well as to the logs: a person
+    // staring at "no result" cannot tell a quota from a bad key from a model
+    // name that moved, and neither can we from a generic message.
+    const failure = error instanceof ScanError ? error : new ScanError("request_failed", String(error));
+    console.error("scan failed:", failure.reason, "|", failure.detail, "|", failure.model);
+    return NextResponse.json(
+      {
+        error: "read_failed",
+        reason: failure.reason,
+        detail: failure.detail.slice(0, 200),
+        model: failure.model,
+      },
+      { status: 502 },
+    );
   }
 }

@@ -4,11 +4,19 @@ import "server-only";
 //
 // The photograph leaves this server and goes to Google's Gemini API. The key
 // lives in the environment (GEMINI_API_KEY) and is never sent to the browser.
-// The model name is not hardcoded: Google renames models, so the app asks the
-// API which Flash model it can use and remembers the answer for the process.
-// GEMINI_MODEL pins one if that is ever wanted.
+//
+// Two things bit us in production, and both are handled here now:
+//
+// 1. Model names move. The app used to ask the API for "the first Flash model"
+//    and call it. That is how it ended up asking for a model that had been
+//    deprecated and re-routed, and the reader got a generic "no result". Now
+//    there is an ordered list of current text models that take an image and
+//    answer JSON, the first one that works is remembered for the process, and
+//    the catalog is only a last resort.
+// 2. The reason was invisible. Every failure now carries a short reason and the
+//    API's own message, so the page can say what went wrong instead of "empty".
 
-const API = "https://generativelanguage.googleapis.com/v1beta";
+const DEFAULT_BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 export type ScanResult = {
   title: string;
@@ -19,37 +27,51 @@ export type ScanResult = {
   model: string;
 };
 
+/** Current text models that accept an image and can answer JSON, best first. */
+const PREFERRED = [
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+  "gemini-3.8-flash",
+  "gemini-3.6-flash",
+  "gemini-3.5-flash-lite",
+];
+
+/** A model that is known to work, remembered for this server process. */
+let chosen: string | null = null;
+
+// Google answers 503 when a model is at capacity and 429 when the key's quota
+// is spent; both clear on their own, so the same model is worth asking again.
+// Anything else (404 for a name that moved, 400 for a bad request) will not
+// change by repeating it, so that model is skipped straight away.
+const RETRY_STATUS = new Set([429, 500, 502, 503, 504]);
+const ATTEMPTS = 3;
+const BACKOFF_MS = [400, 1200];
+/** A request that has been going this long stops trying more models. */
+const DEADLINE_MS = 45_000;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export function scanConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY);
 }
 
-let cachedModel: string | null = null;
+function apiBase(): string {
+  return (process.env.GEMINI_API_BASE || DEFAULT_BASE).replace(/\/+$/, "");
+}
 
-async function resolveModel(key: string): Promise<string> {
-  const pinned = process.env.GEMINI_MODEL;
-  if (pinned) return pinned;
-  if (cachedModel) return cachedModel;
+/** A failure with something the person can read and the operator can act on. */
+export class ScanError extends Error {
+  reason: string;
+  detail: string;
+  model: string;
 
-  const response = await fetch(`${API}/models?pageSize=200&key=${encodeURIComponent(key)}`, {
-    cache: "no-store",
-  });
-  if (!response.ok) throw new Error(`model list failed (${response.status})`);
-
-  const data = (await response.json()) as {
-    models?: { name?: string; supportedGenerationMethods?: string[] }[];
-  };
-  const usable = (data.models ?? []).filter(
-    (model) =>
-      typeof model.name === "string" &&
-      (model.supportedGenerationMethods ?? []).includes("generateContent"),
-  );
-  const flash = usable.find(
-    (model) => /flash/i.test(model.name as string) && !/(tts|audio|image|embedding|thinking)/i.test(model.name as string),
-  );
-  const chosen = (flash ?? usable[0])?.name;
-  if (!chosen) throw new Error("no usable generateContent model");
-  cachedModel = chosen;
-  return chosen;
+  constructor(reason: string, detail: string, model = "") {
+    super(`${reason}: ${detail}`);
+    this.name = "ScanError";
+    this.reason = reason;
+    this.detail = detail;
+    this.model = model;
+  }
 }
 
 const PROMPT = `أنت مساعد في مكتب محاماة مصري. أمامك صورة ورقة من ملف قضية.
@@ -62,8 +84,106 @@ const PROMPT = `أنت مساعد في مكتب محاماة مصري. أمام�
 - النص العربي زي ما هو، من غير تصحيح إملائي.`;
 
 type Payload = {
-  candidates?: { content?: { parts?: { text?: string }[] } }[];
+  candidates?: {
+    content?: { parts?: { text?: string }[] };
+    finishReason?: string;
+  }[];
+  promptFeedback?: { blockReason?: string };
 };
+
+/** The API's own words, when it gives us any. */
+function apiMessage(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { error?: { message?: string; status?: string } };
+    const message = parsed.error?.message;
+    if (message) return message.replace(/\s+/g, " ").trim().slice(0, 200);
+  } catch {
+    // not JSON: fall through to the raw text
+  }
+  return body.replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+async function askModel(model: string, key: string, bytes: Buffer, mimeType: string): Promise<string> {
+  let lastBusy: ScanError | null = null;
+
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    const response = await fetch(`${apiBase()}/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: PROMPT },
+              { inline_data: { mime_type: mimeType, data: bytes.toString("base64") } },
+            ],
+          },
+        ],
+        generationConfig: { temperature: 0, responseMimeType: "application/json" },
+      }),
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      const retryable = RETRY_STATUS.has(response.status);
+      // 429 is the key's quota, not the model's mood: repeating it on the same
+      // model only burns time, so it moves on to the next model straight away.
+      const reason = response.status === 429 ? "quota" : retryable ? "busy" : `HTTP ${response.status}`;
+      const failure = new ScanError(reason, apiMessage(body), model);
+      if (!retryable) throw failure;
+      // A spent quota is spent for this model: hand it to the next one now.
+      if (reason === "quota") throw failure;
+      lastBusy = failure;
+      if (attempt < ATTEMPTS - 1) await sleep(BACKOFF_MS[attempt] ?? 1200);
+      continue;
+    }
+
+    const payload = (await response.json()) as Payload;
+    const blocked = payload.promptFeedback?.blockReason;
+    if (blocked) throw new ScanError("blocked", blocked, model);
+
+    const candidate = payload.candidates?.[0];
+    const raw = (candidate?.content?.parts ?? []).map((part) => part.text ?? "").join("").trim();
+    if (!raw) {
+      throw new ScanError(
+        "empty",
+        candidate?.finishReason ? `finishReason ${candidate.finishReason}` : "no candidates",
+        model,
+      );
+    }
+    return raw;
+  }
+
+  throw lastBusy ?? new ScanError("busy", "no answer", model);
+}
+
+/** The catalog, only when every known model has failed. */
+async function catalogCandidate(key: string): Promise<string | null> {
+  try {
+    const response = await fetch(`${apiBase()}/models?pageSize=200&key=${encodeURIComponent(key)}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as {
+      models?: { name?: string; supportedGenerationMethods?: string[] }[];
+    };
+    const usable = (data.models ?? []).filter(
+      (model) =>
+        typeof model.name === "string" &&
+        (model.supportedGenerationMethods ?? []).includes("generateContent") &&
+        !/(tts|audio|image|live|thinking|embedding|transcribe|omni|decision|vision)/i.test(model.name),
+    );
+    const flash = usable.find((model) => /flash/i.test(model.name as string));
+    const picked = (flash ?? usable[0])?.name;
+    if (!picked) return null;
+    const short = picked.replace(/^models\//, "");
+    return PREFERRED.includes(short) ? null : short;
+  } catch {
+    return null;
+  }
+}
 
 function clean(value: unknown): string {
   return typeof value === "string" ? value.trim() : "";
@@ -71,41 +191,55 @@ function clean(value: unknown): string {
 
 export async function readPaper(bytes: Buffer, mimeType: string): Promise<ScanResult> {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY is not set");
+  if (!key) throw new ScanError("not_configured", "GEMINI_API_KEY is not set");
 
-  const model = await resolveModel(key);
-  const response = await fetch(`${API}/${model}:generateContent?key=${encodeURIComponent(key)}`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    cache: "no-store",
-    body: JSON.stringify({
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: PROMPT },
-            { inline_data: { mime_type: mimeType, data: bytes.toString("base64") } },
-          ],
-        },
-      ],
-      generationConfig: { temperature: 0, responseMimeType: "application/json" },
-    }),
-  });
+  const pinned = process.env.GEMINI_MODEL;
+  const order = pinned ? [pinned] : [chosen, ...PREFERRED].filter((model): model is string => Boolean(model));
+  const tried: string[] = [];
+  const failures: string[] = [];
+  let last: ScanError | null = null;
 
-  if (!response.ok) {
-    const detail = (await response.text()).slice(0, 300);
-    throw new Error(`read failed (${response.status}): ${detail}`);
+  const attempt = async (model: string): Promise<ScanResult | null> => {
+    if (tried.includes(model)) return null;
+    tried.push(model);
+    try {
+      const raw = await askModel(model, key, bytes, mimeType);
+      chosen = model;
+      return parse(raw, model);
+    } catch (error) {
+      const failure = error instanceof ScanError ? error : new ScanError("request_failed", String(error), model);
+      last = failure;
+      failures.push(`${model}: ${failure.reason} ${failure.detail}`.trim());
+      // A blocked prompt is blocked for every model: stop asking.
+      if (failure.reason === "blocked") throw failure;
+      return null;
+    }
+  };
+
+  const deadline = Date.now() + DEADLINE_MS;
+
+  for (const model of order) {
+    if (Date.now() > deadline) break;
+    const result = await attempt(model);
+    if (result) return result;
   }
 
-  const payload = (await response.json()) as Payload;
-  const raw = (payload.candidates?.[0]?.content?.parts ?? [])
-    .map((part) => part.text ?? "")
-    .join("")
-    .trim();
-  if (!raw) throw new Error("the model returned nothing");
+  if (Date.now() < deadline) {
+    const fromCatalog = await catalogCandidate(key);
+    if (fromCatalog) {
+      const result = await attempt(fromCatalog);
+      if (result) return result;
+    }
+  }
 
-  // The model is asked for JSON only, but a stray fence happens: take the
-  // outermost braces and parse that.
+  throw new ScanError(
+    last ? (last as ScanError).reason : "no_model",
+    failures.join(" | ").slice(0, 400) || "no model answered",
+  );
+}
+
+/** The model is asked for JSON only, but a stray fence happens. */
+function parse(raw: string, model: string): ScanResult {
   const start = raw.indexOf("{");
   const end = raw.lastIndexOf("}");
   const slice = start >= 0 && end > start ? raw.slice(start, end + 1) : raw;

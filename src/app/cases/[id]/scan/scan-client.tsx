@@ -44,6 +44,8 @@ const T = {
     fromPhoto: "اللي اتكتب فوق جه من الصورة — راجعه قبل الحفظ",
     notConfigured: "المسح مش مفعّل على السيرفر دلوقتي. تقدر تكتب اسم المستند والنص بنفسك وتحفظ عادي.",
     failed: "المسح مجابش نتيجة. جرّب صورة أوضح، أو اكتب الاسم والنص بنفسك.",
+    busy: "موديل القراءة مشغول دلوقتي عند جوجل. استنى ثانيتين واضغط «امسح الورقة» تاني.",
+    quota: "المفتاح وصل حده المسموح من جوجل دلوقتي. جرّب بعد شوية، أو كلّمنا نزوّد الحد.",
     noFile: "اختار صورة الأول.",
     tooBig: "الصورة كبيرة. جرّب تاني، هي بتصغر لوحدها.",
   },
@@ -65,6 +67,8 @@ const T = {
     fromPhoto: "What is written above came from the picture — check it before saving",
     notConfigured: "Scanning is not switched on for this server yet. You can type the document name and the text and save as usual.",
     failed: "The scan came back empty. Try a clearer picture, or type the name and text yourself.",
+    busy: "The reading model is busy at Google's end right now. Wait a moment and press the button again.",
+    quota: "The key has hit Google's limit for now. Try again later, or ask us to raise it.",
     noFile: "Choose a picture first.",
     tooBig: "That picture is too large. Try again, it is shrunk automatically.",
   },
@@ -145,10 +149,27 @@ export function ScanClient({
       form.set("caseId", String(caseId));
       form.set("File", file, file.name);
       const response = await fetch("/api/scan", { method: "POST", body: form });
-      const data = (await response.json()) as Read & { ok?: boolean; error?: string };
+      const data = (await response.json()) as Read & {
+        ok?: boolean;
+        error?: string;
+        reason?: string;
+        detail?: string;
+      };
       if (!response.ok || !data.ok) {
-        if (data.error === "not_configured") setMessage({ kind: "info", text: s.notConfigured });
-        else setMessage({ kind: "error", text: s.failed });
+        if (data.error === "not_configured") {
+          setMessage({ kind: "info", text: s.notConfigured });
+        } else {
+          // A model at capacity is not a fault of the paper: say so plainly.
+          if (data.reason === "busy") {
+            setMessage({ kind: "info", text: s.busy });
+          } else if (data.reason === "quota") {
+            setMessage({ kind: "info", text: s.quota });
+          } else {
+            // Anything else: name what actually happened, in the API's words.
+            const why = [data.reason, data.detail].filter(Boolean).join(": ").slice(0, 160);
+            setMessage({ kind: "error", text: why ? `${s.failed} (${why})` : s.failed });
+          }
+        }
         return;
       }
       setRead({ title: data.title, doc_date: data.doc_date, parties: data.parties, summary: data.summary, text: data.text });
