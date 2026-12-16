@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { saveScanAction } from "@/app/upload-actions";
 
@@ -30,7 +30,9 @@ const T = {
     pick: "صوّر الورقة أو اختار صورة",
     camera: "صوّر بالكاميرا",
     choose: "اختار صورة أو PDF من الجهاز",
-    reading: "بمسح الورقة…",
+    reading: "بيمسح…",
+    readingHint: "بنقرا الورقة… ثانية واحدة.",
+    stillReading: "الموديل بطيء شوية، لسه بنحاول…",
     read: "امسح الورقة",
     retry: "امسح تاني",
     title: "اسم المستند",
@@ -53,7 +55,9 @@ const T = {
     pick: "Photograph the paper, or choose a picture",
     camera: "Take the photo",
     choose: "Choose an image or PDF",
-    reading: "Scanning the paper…",
+    reading: "Scanning…",
+    readingHint: "Reading the paper… one moment.",
+    stillReading: "The model is slow, still trying…",
     read: "Scan the paper",
     retry: "Scan again",
     title: "Document name",
@@ -112,6 +116,9 @@ export function ScanClient({
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
+  // A scan that is retrying can run for ten seconds. After a while the line
+  // under the button admits that, so the wait never looks like a hang.
+  const [slow, setSlow] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ kind: "error" | "info"; text: string } | null>(null);
   const [read, setRead] = useState<Read | null>(null);
@@ -121,6 +128,15 @@ export function ScanClient({
   const [summary, setSummary] = useState("");
   const [body, setBody] = useState("");
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    if (!reading) {
+      setSlow(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlow(true), 8000);
+    return () => clearTimeout(timer);
+  }, [reading]);
 
   async function onPick(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
@@ -208,7 +224,7 @@ export function ScanClient({
   }
 
   return (
-    <div className="scan">
+    <div className={reading ? "scan scan-busy" : "scan"} aria-busy={reading}>
       <section className="card">
         <div className="card-head">
           <h2>{s.pick}</h2>
@@ -249,10 +265,24 @@ export function ScanClient({
             </div>
           ) : null}
           <div className="scan-actions">
-            <button className="btn" type="button" onClick={onRead} disabled={reading || !file}>
-              {reading ? s.reading : read ? s.retry : s.read}
+            <button className="btn scan-read" type="button" onClick={onRead} disabled={reading || !file}>
+              {reading ? (
+                <>
+                  <span className="spinner" aria-hidden="true" />
+                  {s.reading}
+                </>
+              ) : read ? (
+                s.retry
+              ) : (
+                s.read
+              )}
             </button>
           </div>
+          {reading ? (
+            <p className="scan-progress" role="status" aria-live="polite">
+              {slow ? s.stillReading : s.readingHint}
+            </p>
+          ) : null}
           {message ? <p className={`banner ${message.kind === "error" ? "error" : "ok"} scan-banner`}>{message.text}</p> : null}
         </div>
       </section>

@@ -971,3 +971,35 @@ html[dir="rtl"] .viewer-title > .n,
 html[dir="rtl"] .file-open-meta > .n { text-align: right; }
 html[dir="ltr"] .viewer-title > .n,
 html[dir="ltr"] .file-open-meta > .n { text-align: left; }
+
+/* ---------- a scan in progress ----------
+   Reading a paper takes a few seconds and may be retried behind the scenes, so
+   the button has to look busy the whole time: a turning ring, the label in the
+   present tense, and the rest of the block out of reach so a second tap cannot
+   start a second read. */
+.scan-read { display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.spinner {
+  width: 16px; height: 16px; border-radius: 50%; flex: 0 0 auto;
+  border: 2px solid rgba(20, 14, 6, .28);
+  border-top-color: currentColor;
+  animation: scan-spin .8s linear infinite;
+}
+@keyframes scan-spin { to { transform: rotate(360deg); } }
+.scan-busy .scan-pick .btn,
+.scan-busy .filepick-buttons .btn,
+.scan-busy .card:nth-of-type(2) .btn { pointer-events: none; opacity: .45; }
+.scan-busy .scan-preview img { opacity: .65; transition: opacity .2s var(--ease); }
+.scan-busy .scan-read { opacity: 1; }
+.scan-progress {
+  display: flex; align-items: center; gap: 8px; margin: 10px 0 0;
+  font-size: 13px; color: var(--brand-3);
+}
+.scan-progress::before {
+  content: ""; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; animation: scan-pulse 1.1s ease-in-out infinite;
+}
+@keyframes scan-pulse { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 2.4s; }
+  .scan-progress::before { animation: none; opacity: 1; }
+}

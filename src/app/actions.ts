@@ -17,6 +17,7 @@ import { randomUUID } from "node:crypto";
 import { decodeFlashBox, encodeFlashBox, FLASH_COOKIE, type FlashKind } from "@/lib/flash";
 import { formatDate, label, ruleLabel, t, tArgs, type Lang } from "@/lib/i18n";
 import * as db from "@/lib/queries";
+import { probeGenerate, probeModels, rememberedModel } from "@/lib/scan";
 import { getLang } from "@/lib/request";
 import {
   formErrors,
@@ -522,6 +523,36 @@ export async function changeOwnPasswordAction(formData: FormData): Promise<void>
   await db.setUserPassword(actor.id, next, actor, await clientIp());
   await note("ok", t(lang, "password_changed"));
   redirect(back);
+}
+
+// ---------------------------------------------------------------------------
+// The scan check: one click that says what the key can call and whether a
+// model actually answers. Built because "no result" told nobody anything.
+// ---------------------------------------------------------------------------
+export async function scanCheckAction(): Promise<void> {
+  const actor = await getActor();
+  if (!actor) redirect("/login/");
+  const lang = await getLang();
+  await mustBeOwner(actor, lang);
+
+  const probe = await probeModels();
+  const first = process.env.GEMINI_MODEL || rememberedModel() || probe.usable[0] || "";
+  const test = first
+    ? await probeGenerate(first)
+    : { model: "", status: 0, detail: "no generateContent model was listed" };
+
+  const parts = [
+    probe.error
+      ? `list: ${probe.error}`
+      : `list: ${probe.total} models, ${probe.usable.length} can generateContent`,
+    probe.usable.length > 0 ? `ids: ${probe.usable.slice(0, 12).join(", ")}` : "",
+    test.model
+      ? `test ${test.model}: ${test.status === 200 ? "HTTP 200 ok" : `HTTP ${test.status} ${test.detail}`}`
+      : `test: ${test.detail}`,
+  ].filter(Boolean);
+
+  await note("ok", parts.join(" · ").slice(0, 900));
+  redirect("/admin/scan");
 }
 
 export async function updateRuleAction(formData: FormData): Promise<void> {

@@ -159,6 +159,59 @@ async function askModel(model: string, key: string, bytes: Buffer, mimeType: str
   throw lastBusy ?? new ScanError("busy", "no answer", model);
 }
 
+/** The model that last answered, for the check page. */
+export function rememberedModel(): string | null {
+  return chosen;
+}
+
+/** What the key can actually call, straight from Google, for the check page. */
+export type ModelProbe = { total: number; usable: string[]; error: string };
+
+export async function probeModels(): Promise<ModelProbe> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { total: 0, usable: [], error: "GEMINI_API_KEY is not set" };
+  try {
+    const response = await fetch(`${apiBase()}/models?pageSize=1000&key=${encodeURIComponent(key)}`, {
+      cache: "no-store",
+    });
+    const body = await response.text();
+    if (!response.ok) return { total: 0, usable: [], error: `HTTP ${response.status} ${apiMessage(body)}` };
+    const data = JSON.parse(body) as { models?: { name?: string; supportedGenerationMethods?: string[] }[] };
+    const all = data.models ?? [];
+    const usable = all
+      .filter((model) => (model.supportedGenerationMethods ?? []).includes("generateContent"))
+      .map((model) => String(model.name ?? "").replace(/^models\//, ""))
+      .filter(Boolean);
+    return { total: all.length, usable, error: "" };
+  } catch (error) {
+    return { total: 0, usable: [], error: String(error).slice(0, 160) };
+  }
+}
+
+/** One text-only generateContent, so a model id is proven before a photo is. */
+export async function probeGenerate(model: string): Promise<{ model: string; status: number; detail: string }> {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) return { model, status: 0, detail: "GEMINI_API_KEY is not set" };
+  try {
+    const response = await fetch(`${apiBase()}/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      cache: "no-store",
+      body: JSON.stringify({
+        contents: [{ role: "user", parts: [{ text: "Reply with the single word: ok" }] }],
+      }),
+    });
+    const body = await response.text();
+    return {
+      model,
+      status: response.status,
+      detail: response.ok ? body.slice(0, 120) : apiMessage(body),
+    };
+  } catch (error) {
+    return { model, status: 0, detail: String(error).slice(0, 160) };
+  }
+}
+
 /** The catalog, only when every known model has failed. */
 async function catalogCandidate(key: string): Promise<string | null> {
   try {
