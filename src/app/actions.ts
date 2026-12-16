@@ -488,6 +488,42 @@ export async function toggleUserAction(formData: FormData): Promise<void> {
   redirect("/admin/users");
 }
 
+// ---------------------------------------------------------------------------
+// My own password: the one thing a person must be able to change themselves
+// ---------------------------------------------------------------------------
+export async function changeOwnPasswordAction(formData: FormData): Promise<void> {
+  const lang = await getLang();
+  const actor = await getActor();
+  if (!actor) redirect("/login/");
+  const back = "/admin/users";
+
+  const current = text(formData, "CurrentPassword");
+  const next = text(formData, "NewPassword");
+  const confirm = text(formData, "ConfirmPassword");
+
+  const stored = await db.userPasswordHash(actor.id);
+  if (!stored || !checkPassword(current, stored)) {
+    await note("error", t(lang, "password_wrong"));
+    redirect(back);
+  }
+  if (next.length < 8) {
+    await note("error", t(lang, "password_short"));
+    redirect(back);
+  }
+  if (next !== confirm) {
+    await note("error", t(lang, "password_mismatch"));
+    redirect(back);
+  }
+  if (next === current) {
+    await note("error", t(lang, "password_same"));
+    redirect(back);
+  }
+
+  await db.setUserPassword(actor.id, next, actor, await clientIp());
+  await note("ok", t(lang, "password_changed"));
+  redirect(back);
+}
+
 export async function updateRuleAction(formData: FormData): Promise<void> {
   const lang = await getLang();
   const actor = await getActor();

@@ -53,6 +53,19 @@ function DaysLeft({ lang, days }: { lang: Lang; days: number }) {
   return <span className="muted">{inner}</span>;
 }
 
+/** A short tag for the file kind, so a row says PDF or IMG at a glance. */
+function fileTag(mime: string | null): string {
+  if (!mime) return "FILE";
+  if (mime === "application/pdf") return "PDF";
+  if (mime.startsWith("image/")) return "IMG";
+  if (mime.startsWith("text/")) return "TXT";
+  return "FILE";
+}
+
+function kbSize(bytes: number | null): number {
+  return bytes ? Math.max(1, Math.round(bytes / 1024)) : 0;
+}
+
 const STATUSES = ["open", "on_hold", "won", "lost", "closed"];
 const EVENT_TYPES = [
   ["judgment", "ev_judgment"],
@@ -101,7 +114,7 @@ export default async function CaseDetailPage({
     lawyerRows.find((row) => row.role === "lawyer")?.id ?? lawyerRows[0]?.id ?? 0;
 
   return (
-    <>
+    <div className="case-page">
       <div className="crumbs">
         <a href="/cases">{t(lang, "nav_cases")}</a> <span>/</span> <span className="n">{found.case_no}</span>
       </div>
@@ -120,124 +133,183 @@ export default async function CaseDetailPage({
         <div className="head-badges">
           <StatusBadge lang={lang} status={found.status} />
           <span className="badge type">{label(lang, found.case_type, "ct")}</span>
-          {/* The whole case, laid out for paper: the browser prints it. */}
+        </div>
+      </div>
+
+      <section className="card upload-card">
+        <div className="card-head">
+          <h2>{lang === "ar" ? "رفع مستند على القضية" : "Upload a document"}</h2>
+          <span className="muted small">
+            {lang === "ar" ? "الملف زي ما هو، أو امسحه ونكتب بياناته" : "Keep the file as it is, or scan it"}
+          </span>
+        </div>
+        <form action={uploadToCaseAction} className="card-form upload-row">
+          <input type="hidden" name="caseId" value={found.id} />
+          <div className="field">
+            {lang === "ar" ? "الملف" : "File"}
+            <FilePick lang={lang} />
+          </div>
+          <label className="field">
+            {lang === "ar" ? "اسم المستند (اختياري)" : "Document name (optional)"}
+            <input
+              type="text"
+              name="Title"
+              maxLength={200}
+              placeholder={lang === "ar" ? "لو سايبه فاضي هياخد اسم الملف" : "Left empty, it takes the file name"}
+            />
+          </label>
+          <div className="upload-actions">
+            <button className="btn" type="submit">
+              {lang === "ar" ? "رفع الملف" : "Upload"}
+            </button>
+            <a className="btn ghost scan-cta" href={`/cases/${found.id}/scan`}>
+              {lang === "ar" ? "امسح الورقة" : "Scan a paper"}
+            </a>
+          </div>
+          <p className="upload-hint">
+            {lang === "ar"
+              ? "«رفع الملف» بيحفظ الورقة زي ما هي. «امسح الورقة» بيقراها ويكتب لك الاسم والتاريخ والنص، وتراجعهم قبل الحفظ."
+              : "Upload keeps the paper as it is. Scan reads it and fills in the name, the date and the text for you to check before saving."}
+          </p>
+        </form>
+      </section>
+
+<section className="card" id="documents">
+            <div className="card-head">
+              <h2>{t(lang, "documents")}</h2>
+              {docsAllowed ? (
+                <span className="muted small">
+                  <span className="n">{documents.length}</span> {t(lang, "record")}
+                </span>
+              ) : null}
+            </div>
+            {docsAllowed ? (
+              <>
+                <ul className="doclist doclist-open">
+                  {documents.length === 0 ? <li className="empty">{t(lang, "no_docs")}</li> : null}
+                  {documents.map((doc) => (
+                    <li key={doc.id} className="docitem">
+                      <div className="docitem-text">
+                        <span className="docitem-title">{doc.title}</span>
+                        <div className="sub">
+                          <span className="n">v{doc.version_count}</span> · {t(lang, "saved_on_by")}{" "}
+                          <D lang={lang} value={doc.last_change} /> · {doc.created_by}
+                        </div>
+                        {doc.file_name ? (
+                          <div className="sub docitem-file">
+                            <span className="doctag">{fileTag(doc.file_mime)}</span>
+                            <span className="n">{doc.file_name}</span>
+                            <span className="n">{kbSize(doc.file_size)} KB</span>
+                          </div>
+                        ) : null}
+                      </div>
+                      <a
+                        className={doc.file_id ? "btn docopen" : "btn ghost docopen"}
+                        href={doc.file_id ? `/documents/${doc.id}/view` : `/documents/${doc.id}`}
+                      >
+                        {doc.file_id
+                          ? lang === "ar"
+                            ? "افتح الملف"
+                            : "Open the file"
+                          : lang === "ar"
+                            ? "افتح"
+                            : "Open"}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                {edit ? (
+                  <div className="card-form">
+                    <details className="fold">
+                      <summary>{t(lang, "new_document")}</summary>
+                      <form action={createDocumentAction}>
+                        <input type="hidden" name="caseId" value={found.id} />
+                        <label className="field">
+                          {t(lang, "title")}
+                          <input type="text" name="Title" maxLength={200} />
+                        </label>
+                        <label className="field">
+                          {t(lang, "text")}
+                          <textarea name="Body" rows={10} />
+                        </label>
+                        <label className="field">
+                          {t(lang, "change_note")}
+                          <input type="text" name="Note" maxLength={200} placeholder={t(lang, "note_ph")} />
+                        </label>
+                        <button className="btn" type="submit">
+                          {t(lang, "create_document")}
+                        </button>
+                      </form>
+                    </details>
+                  </div>
+                ) : null}
+              </>
+            ) : (
+              <p className="locked">{t(lang, "docs_locked")}</p>
+            )}
+      </section>
+
+      <details className="card fold-card" id="case-data">
+        <summary>
+          <h2>{t(lang, "case_data")}</h2>
+          <span className="fold-count">{t(lang, `st_${found.status}`)}</span>
+        </summary>
+        <div className="fold-body">
+        <div className="case-people">
+          <span className="k">{t(lang, "lawyers_on_case")}</span>
+  {lawyerRows.length === 0 ? (
+        <>—</>
+      ) : (
+        lawyerRows.map((lawyer, index) => (
+          <span key={lawyer.id}>
+            {lawyer.full_name}
+            {lawyer.role_on_case === "lead" ? <span className="sub"> ({t(lang, "lead")})</span> : null}
+            {index < lawyerRows.length - 1 ? <> · </> : null}
+          </span>
+        ))
+      )}
+        </div>
+        {edit ? (
+          <div className="case-status-form">
+    <form action={setCaseStatusAction} className="case-status-form">
+      <input type="hidden" name="caseId" value={found.id} />
+      <label className="field">
+        {t(lang, "case_status")}
+        <select name="status" defaultValue={found.status}>
+          {STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {t(lang, `st_${status}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <button className="btn tiny" type="submit">
+        {t(lang, "save")}
+      </button>
+    </form>
+          </div>
+        ) : null}
+        <div className="case-data-actions">
           <a className="btn tiny ghost" href={`/cases/${found.id}/print`}>
             {lang === "ar" ? "تصدير PDF" : "Export PDF"}
           </a>
         </div>
-      </div>
-
-      {/* The one action the office does most often from a phone, so it sits at
-          the top of the case and asks for two things only: the file, and a
-          name for it. The note is filled in from the file name. */}
-      {edit ? (
-        <section className="card upload-card">
-          <div className="card-head">
-            <h2>{lang === "ar" ? "رفع مستند على القضية" : "Upload a document"}</h2>
-            <span className="muted small">
-              {lang === "ar" ? "الملف زي ما هو، أو امسحه ونكتب بياناته" : "Keep the file as it is, or scan it"}
-            </span>
-          </div>
-          <form action={uploadToCaseAction} className="card-form upload-row">
-            <input type="hidden" name="caseId" value={found.id} />
-            <div className="field">
-              {lang === "ar" ? "الملف" : "File"}
-              <FilePick lang={lang} />
-            </div>
-            <label className="field">
-              {lang === "ar" ? "اسم المستند (اختياري)" : "Document name (optional)"}
-              <input
-                type="text"
-                name="Title"
-                maxLength={200}
-                placeholder={lang === "ar" ? "لو سايبه فاضي هياخد اسم الملف" : "Left empty, it takes the file name"}
-              />
-            </label>
-            <div className="upload-actions">
-              <button className="btn" type="submit">
-                {lang === "ar" ? "رفع الملف" : "Upload"}
-              </button>
-              <a className="btn ghost scan-cta" href={`/cases/${found.id}/scan`}>
-                {lang === "ar" ? "امسح الورقة" : "Scan a paper"}
-              </a>
-            </div>
-            <p className="upload-hint">
-              {lang === "ar"
-                ? "«رفع الملف» بيحفظ الورقة زي ما هي. «امسح الورقة» بيقراها ويكتب لك الاسم والتاريخ والنص، وتراجعهم قبل الحفظ."
-                : "Upload keeps the paper as it is. Scan reads it and fills in the name, the date and the text for you to check before saving."}
-            </p>
-            {docsAllowed ? (
-              <a className="upload-docs" href="#documents">
-                {lang === "ar" ? "مستندات القضية" : "The case's documents"}{" "}
-                <span className="n">({documents.length})</span> ←
-              </a>
-            ) : null}
-          </form>
-        </section>
-      ) : null}
-
-      {edit ? (
-        <details className="fold fold-status">
-          <summary>{t(lang, "case_status")}</summary>
-        <form action={setCaseStatusAction} className="case-status-form">
-          <input type="hidden" name="caseId" value={found.id} />
-          <label className="field">
-            {t(lang, "case_status")}
-            <select name="status" defaultValue={found.status}>
-              {STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {t(lang, `st_${status}`)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button className="btn tiny" type="submit">
-            {t(lang, "save")}
-          </button>
-        </form>
-        </details>
-      ) : null}
-
-      <div className="case-meta">
-        <div>
-          <span className="k">{t(lang, "lawyers_on_case")}</span>
-          {lawyerRows.length === 0 ? (
-            <>—</>
-          ) : (
-            lawyerRows.map((lawyer, index) => (
-              <span key={lawyer.id}>
-                {lawyer.full_name}
-                {lawyer.role_on_case === "lead" ? <span className="sub"> ({t(lang, "lead")})</span> : null}
-                {index < lawyerRows.length - 1 ? <> · </> : null}
-              </span>
-            ))
-          )}
         </div>
-        <div>
-          <span className="k">{t(lang, "next_hearing")}</span>
-          {found.next_hearing ? <D lang={lang} value={found.next_hearing} fmt="D d M Y, H:i" /> : <>—</>}
-        </div>
-        <div>
-          <span className="k">{t(lang, "next_deadline")}</span>
-          {found.next_deadline ? <D lang={lang} value={found.next_deadline} /> : <>—</>}
-        </div>
-      </div>
+      </details>
 
-      <div className="grid">
-        <div className="col-main">
-          <section className="card" id="hearings">
-            <div className="card-head">
-              <h2>{t(lang, "hearings")}</h2>
-              <span className="muted small">
-                <span className="n">{hearings.length}</span> {t(lang, "on_record")}
-              </span>
-            </div>
+      <details className="card fold-card" id="hearings">
+        <summary>
+          <h2>{t(lang, "hearings")}</h2>
+          <span className="fold-count"><span className="n">{hearings.length}</span> {t(lang, "on_record")}</span>
+        </summary>
+        <div className="fold-body">
+
             <table className="table tight">
               <thead>
                 <tr>
                   <th>{t(lang, "th_when")}</th>
                   <th>{t(lang, "th_court")}</th>
-                  <th>{t(lang, "th_lawyers")}</th>
+                  <th className="col-lawyer">{t(lang, "th_lawyers")}</th>
                   <th>{t(lang, "th_purpose")}</th>
                   <th>{t(lang, "th_booked_by")}</th>
                 </tr>
@@ -266,7 +338,7 @@ export default async function CaseDetailPage({
                         </div>
                       ) : null}
                     </td>
-                    <td>{hearing.lawyer}</td>
+                    <td className="col-lawyer">{hearing.lawyer}</td>
                     <td className="small">{hearing.purpose && hearing.purpose.length > 0 ? hearing.purpose : "—"}</td>
                     <td className="small muted">{hearing.booked_by}</td>
                   </tr>
@@ -318,13 +390,16 @@ export default async function CaseDetailPage({
                 </form></details>
               </div>
             ) : null}
-          </section>
+        </div>
+      </details>
 
-          <section className="card">
-            <div className="card-head">
-              <h2>{t(lang, "deadlines")}</h2>
-              <span className="muted small">{t(lang, "computed_note")}</span>
-            </div>
+      <details className="card fold-card">
+        <summary>
+          <h2>{t(lang, "deadlines")}</h2>
+          <span className="fold-count"><span className="n">{deadlines.length}</span></span>
+        </summary>
+        <div className="fold-body">
+
             <table className="table tight">
               <thead>
                 <tr>
@@ -383,13 +458,16 @@ export default async function CaseDetailPage({
                 ))}
               </tbody>
             </table>
-          </section>
+        </div>
+      </details>
 
-          <section className="card">
-            <div className="card-head">
-              <h2>{t(lang, "case_events")}</h2>
-              <span className="muted small">{t(lang, "what_starts_clock")}</span>
-            </div>
+      <details className="card fold-card">
+        <summary>
+          <h2>{t(lang, "case_events")}</h2>
+          <span className="fold-count"><span className="n">{events.length}</span></span>
+        </summary>
+        <div className="fold-body">
+
             <table className="table tight">
               <thead>
                 <tr>
@@ -460,88 +538,36 @@ export default async function CaseDetailPage({
                 </form></details>
               </div>
             ) : null}
-          </section>
         </div>
+      </details>
 
-        <div className="col-side">
-          <section className="card" id="documents">
-            <div className="card-head">
-              <h2>{t(lang, "documents")}</h2>
-              {docsAllowed ? <span className="muted small">{t(lang, "every_version")}</span> : null}
-            </div>
-            {docsAllowed ? (
-              <>
-                <ul className="doclist">
-                  {documents.length === 0 ? <li className="empty">{t(lang, "no_docs")}</li> : null}
-                  {documents.map((doc) => (
-                    <li key={doc.id}>
-                      <a href={`/documents/${doc.id}`}>{doc.title}</a>
-                      <div className="sub">
-                        <span className="n">v{doc.version_count}</span> · {t(lang, "saved_on_by")}{" "}
-                        <D lang={lang} value={doc.last_change} /> · {doc.created_by}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-                {edit ? (
-                  <div className="card-form">
-                    <details className="fold"><summary>{t(lang, "new_document")}</summary>
-                    <form action={createDocumentAction}>
-                      <input type="hidden" name="caseId" value={found.id} />
-                      <label className="field">
-                        {t(lang, "title")}
-                        <input type="text" name="Title" maxLength={200} />
-                      </label>
-                      <label className="field">
-                        {t(lang, "text")}
-                        <textarea name="Body" rows={10} />
-                      </label>
-                      <label className="field">
-                        {t(lang, "change_note")}
-                        <input type="text" name="Note" maxLength={200} placeholder={t(lang, "note_ph")} />
-                      </label>
-                      <button className="btn" type="submit">
-                        {t(lang, "create_document")}
-                      </button>
-                    </form></details>
+      <details className="card fold-card">
+        <summary>
+          <h2>{t(lang, "audit_trail")}</h2>
+          <span className="fold-count">{t(lang, "this_case_only")}</span>
+        </summary>
+        <div className="fold-body">
 
-
-                  </div>
-                ) : null}
-              </>
-            ) : (
-              <p className="locked">{t(lang, "docs_locked")}</p>
-            )}
-          </section>
-
-          {docsAllowed ? (
-            <section className="card">
-              <div className="card-head">
-                <h2>{t(lang, "audit_trail")}</h2>
-                <span className="muted small">{t(lang, "this_case_only")}</span>
-              </div>
-              <ul className="trail">
-                {trail.length === 0 ? <li className="empty">{t(lang, "none_logged")}</li> : null}
-                {trail.map((row) => (
-                  <li key={row.id}>
-                    <span className="t">
-                      <D lang={lang} value={row.at} fmt="d M H:i" />
-                    </span>{" "}
-                    <b className={lang === "ar" ? undefined : "n"}>{codeLabel(lang, row.action, "act")}</b>{" "}
-                    <span className="muted">{row.username}</span>
-                    <div className="sub">{detailText(lang, row.detail)}</div>
-                  </li>
-                ))}
-              </ul>
-              {actor.role === "owner" ? (
-                <a className="more" href="/audit?entity=case">
-                  {t(lang, "full_audit")} ←
-                </a>
-              ) : null}
-            </section>
-          ) : null}
+            <ul className="trail">
+              {trail.length === 0 ? <li className="empty">{t(lang, "none_logged")}</li> : null}
+              {trail.map((row) => (
+                <li key={row.id}>
+                  <span className="t">
+                    <D lang={lang} value={row.at} fmt="d M H:i" />
+                  </span>{" "}
+                  <b className={lang === "ar" ? undefined : "n"}>{codeLabel(lang, row.action, "act")}</b>{" "}
+                  <span className="muted">{row.username}</span>
+                  <div className="sub">{detailText(lang, row.detail)}</div>
+                </li>
+              ))}
+            </ul>
+            {actor.role === "owner" ? (
+              <a className="more" href="/audit?entity=case">
+                {t(lang, "full_audit")} ←
+              </a>
+            ) : null}
         </div>
-      </div>
-    </>
+      </details>
+    </div>
   );
 }

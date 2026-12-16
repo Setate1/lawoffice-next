@@ -2,20 +2,16 @@ import { isRtl, t, type Lang } from "@/lib/i18n";
 import type { Actor } from "@/lib/auth";
 import { RoleBadge } from "./ui";
 
-// The bar carries the four things the office does every day, plus one door to
-// the admin areas. The three admin screens used to sit in the bar itself,
-// which made it seven items long and pushed half of them off a phone screen;
-// they now live behind /admin.
-type Item = { href: string; label: { ar: string; en: string }; ownerOnly?: boolean };
+// Three items, the three things the office opens the app for. The dashboard and
+// the admin screens used to sit in the bar as well, which made it seven items
+// long and pushed half of them off a phone screen. الإدارة now sits quietly in
+// the corner next to the name, where a once-a-week door belongs.
+type Item = { href: string; label: { ar: string; en: string } };
 
-// Short labels on purpose: five of them have to fit across a phone. The page
-// each one opens keeps its full name in its own heading.
 const ITEMS: Item[] = [
-  { href: "/", label: { ar: "الرئيسية", en: "Home" } },
   { href: "/cases", label: { ar: "القضايا", en: "Cases" } },
   { href: "/hearings", label: { ar: "الأجندة", en: "Agenda" } },
   { href: "/deadlines", label: { ar: "المواعيد", en: "Deadlines" } },
-  { href: "/admin", label: { ar: "الإدارة", en: "Admin" }, ownerOnly: true },
 ];
 
 function labelOf(lang: Lang, item: Item): string {
@@ -38,7 +34,7 @@ export function TopBar({ lang, actor, path }: { lang: Lang; actor: Actor; path: 
     <header className="topbar">
       <div className="wrap bar">
         <nav>
-          {ITEMS.filter((item) => !item.ownerOnly || actor.role === "owner").map((item) => (
+          {ITEMS.map((item) => (
             <a key={item.href} href={item.href} className={isHere(path, item.href) ? "on" : ""}>
               {labelOf(lang, item)}
             </a>
@@ -50,6 +46,11 @@ export function TopBar({ lang, actor, path }: { lang: Lang; actor: Actor; path: 
           </a>
           <RoleBadge lang={lang} role={actor.role} />
           <span className="name">{actor.fullName}</span>
+          {actor.role === "owner" ? (
+            <a className="quiet" href="/admin">
+              {lang === "ar" ? "الإدارة" : "Admin"}
+            </a>
+          ) : null}
           <a className="quiet" href="/logout">
             {t(lang, "sign_out")}
           </a>

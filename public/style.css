@@ -489,9 +489,29 @@ details.fold-card > summary::after { content: "+"; color: var(--brand-3); font-s
 details.fold-card[open] > summary::after { content: "\2013"; }
 details.fold-card > summary:hover { background-color: rgba(211, 160, 74, .06); }
 details.fold-card > summary h2 { margin: 0; font-size: 18px; }
+details.fold-card > summary .fold-count {
+  color: var(--muted); font-size: 12.5px; white-space: nowrap;
+  margin-inline-start: auto; margin-inline-end: 10px;
+}
+.fold-body { padding: 4px 18px 18px; }
 @media (max-width: 720px) {
   details.fold-card > summary { padding: 13px 15px; min-height: 48px; }
   details.fold-card > summary h2 { font-size: 17px; }
+  .fold-body { padding: 2px 15px 15px; }
+}
+
+/* ---------- the case page is a stack, not a dashboard ----------
+   Upload, then the files, then the reference panels as closed rows. One
+   column the whole way down, so there is one place to look. */
+.case-page { max-width: 940px; }
+.case-people { margin: 0 0 14px; font-size: 13.5px; line-height: 1.9; }
+.case-people .k { display: block; color: var(--muted); font-size: 11.5px; margin-bottom: 2px; }
+.case-status-form select { width: 100%; }
+.case-data-actions { margin-top: 16px; }
+/* the lawyer column on the hearings table is the first thing a phone drops:
+   the names are already in بيانات القضية */
+@media (max-width: 720px) {
+  .col-lawyer { display: none; }
 }
 
 /* ---------- the admin areas, one tile each ---------- */
@@ -540,8 +560,14 @@ input[type="file"]::file-selector-button:hover { background: rgba(226, 205, 170,
 .upload-row .btn { min-height: 42px; white-space: nowrap; }
 /* The two things a person can do with a paper, side by side and the same
    size: keep it as it is, or have it read. Neither hides in a heading. */
-.upload-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
-.upload-actions .btn { flex: 0 1 260px; }
+/* Every button in a group is exactly the same size as its neighbours: same
+   width, same height, one straight edge. Unequal buttons read as a mistake,
+   and the two ways to hand the app a paper are equals. */
+.upload-actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.upload-actions .btn {
+  width: 100%; height: 46px; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+}
 .upload-actions .scan-cta { color: var(--brand-3); border-color: rgba(211, 160, 74, .42); }
 .upload-actions .scan-cta:hover { background-color: rgba(211, 160, 74, .12); color: var(--brand-3); border-color: var(--brand); }
 .upload-hint { grid-column: 1 / -1; margin: -2px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
@@ -549,8 +575,8 @@ input[type="file"]::file-selector-button:hover { background: rgba(226, 205, 170,
 @media (max-width: 720px) {
   .upload-row { grid-template-columns: 1fr; gap: 10px; }
   .upload-row .btn { width: 100%; min-height: 46px; }
-  .upload-actions { flex-direction: column; }
-  .upload-actions .btn { flex: 1 1 auto; }
+  .upload-actions { grid-template-columns: 1fr; gap: 10px; }
+  .upload-actions .btn { height: 48px; }
   .upload-hint { font-size: 12px; }
   .upload-card .card-head { padding-bottom: 6px; }
 }
@@ -565,11 +591,15 @@ input[type="file"]::file-selector-button:hover { background: rgba(226, 205, 170,
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 .filepick { display: grid; gap: 10px; }
-.filepick-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
-.filepick-buttons .btn { flex: 1 1 auto; }
+.filepick-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.filepick-buttons .btn {
+  width: 100%; height: 46px; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center; white-space: nowrap;
+}
 .filepick-name { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 @media (max-width: 720px) {
-  .filepick-buttons .btn { flex: 1 1 100%; }
+  .filepick-buttons { grid-template-columns: 1fr; gap: 10px; }
+  .filepick-buttons .btn { height: 48px; }
 }
 
 /* ---------- photographing a paper ---------- */
@@ -844,3 +874,100 @@ body.lang-ar *, body.lang-ar *::placeholder { letter-spacing: 0 !important; text
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 24px 60px -40px rgba(0, 0, 0, .95);
   }
 }
+
+/* =====================================================================
+   Opening a file
+   The list of a case's documents is now one row per document with one big
+   button that opens the file itself. The viewer is the file, filling the
+   width: a photograph you can pinch, a PDF drawn by the browser, and a bar
+   that still offers the new tab and a download.
+   ===================================================================== */
+.doclist-open { padding: 4px 18px 14px; }
+.docitem {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 16px; padding: 13px 0;
+}
+.docitem-text { min-width: 0; }
+.docitem-title { font-weight: 600; color: var(--ink); font-size: 14.5px; }
+.docitem-title:hover { color: var(--brand-3); }
+.docitem-file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 3px; }
+.doctag {
+  font-size: 10px; letter-spacing: .4px; padding: 2px 7px; border-radius: 6px;
+  background: rgba(211, 160, 74, .16); color: #eccb92;
+}
+/* One fixed width for every open button, so the rows read as a column and the
+   hand learns where the button is. */
+.docopen {
+  flex: 0 0 auto; width: 148px; min-width: 0; height: 44px; padding: 0 10px;
+  text-align: center; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+
+/* the same button on the document page, above the text */
+.file-open {
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  padding: 14px 18px; border-bottom: 1px solid var(--line-2);
+}
+.file-open-btn {
+  min-width: 200px; text-align: center;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.file-open-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.file-open-meta .n { overflow-wrap: anywhere; }
+.file-open-new { margin-inline-start: auto; }
+
+/* ---------- the viewer ---------- */
+.viewer { margin-top: 2px; }
+.viewer-bar {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.viewer-title {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1;
+}
+.viewer-title b { font-size: 15px; }
+.viewer-actions { display: flex; gap: 8px; }
+.viewer-stage {
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(6, 6, 6, .78);
+  border: 1px solid var(--line-2); border-radius: var(--radius);
+  overflow: auto; min-height: 40vh;
+}
+.viewer-img {
+  display: block; max-width: 100%;
+  max-height: calc(100dvh - 230px);
+  object-fit: contain;
+  touch-action: pinch-zoom;
+}
+.viewer-pdf {
+  width: 100%; height: calc(100dvh - 230px); min-height: 460px;
+  border: 0; display: block; background: #14110d;
+}
+.viewer-fallback { padding: 34px 22px; text-align: center; }
+.viewer-fallback p { color: var(--muted); font-size: 13.5px; margin: 0 0 14px; }
+.viewer-hint { color: var(--muted); font-size: 12.5px; margin: 10px 2px 0; }
+
+@media (max-width: 720px) {
+  .docitem { flex-direction: column; align-items: stretch; gap: 9px; }
+  .docopen { width: 100%; height: 48px; min-height: 48px; font-size: 14.5px; }
+  .file-open { padding: 12px 15px; gap: 10px; }
+  .file-open-btn { width: 100%; min-height: 50px; font-size: 15px; }
+  .file-open-new { margin-inline-start: 0; }
+  /* the viewer runs to the edges of the phone, the way a gallery does */
+  .viewer { margin-inline: -14px; }
+  .viewer-bar { padding-inline: 14px; gap: 8px; }
+  .viewer-title { order: -1; flex-basis: 100%; }
+  .viewer-actions { flex: 1; justify-content: flex-end; }
+  .viewer-stage { border-radius: 0; border-inline: 0; }
+  .viewer-img { max-height: calc(100dvh - 210px); }
+  .viewer-pdf { height: calc(100dvh - 210px); min-height: 380px; }
+  .viewer-hint { padding-inline: 14px; }
+}
+
+/* A number keeps its own direction so it never reorders, but inside a column it
+   should still line up with the column's edge: without this, a file name in an
+   Arabic page drifts to the far side of the bar. */
+html[dir="rtl"] .viewer-title > .n,
+html[dir="rtl"] .file-open-meta > .n { text-align: right; }
+html[dir="ltr"] .viewer-title > .n,
+html[dir="ltr"] .file-open-meta > .n { text-align: left; }

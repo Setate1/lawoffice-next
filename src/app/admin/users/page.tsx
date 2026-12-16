@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { createUserAction, toggleUserAction } from "@/app/actions";
+import { changeOwnPasswordAction, createUserAction, toggleUserAction } from "@/app/actions";
 import { D, Forbidden, PageHead, RoleBadge, rowStyle } from "@/components/ui";
 import { requireActor } from "@/lib/auth";
 import { t } from "@/lib/i18n";
@@ -83,6 +83,28 @@ export default async function UsersPage() {
           </div>
         </div>
         <div className="col-side">
+          <section className="card">
+            <div className="card-head">
+              <h2>{t(lang, "my_password")}</h2>
+            </div>
+            <form action={changeOwnPasswordAction} className="card-form">
+              <label className="field">
+                {t(lang, "current_password")}
+                <input type="password" name="CurrentPassword" autoComplete="current-password" required />
+              </label>
+              <label className="field">
+                {t(lang, "new_password")}
+                <input type="password" name="NewPassword" minLength={8} autoComplete="new-password" required />
+              </label>
+              <label className="field">
+                {t(lang, "confirm_password")}
+                <input type="password" name="ConfirmPassword" minLength={8} autoComplete="new-password" required />
+              </label>
+              <button className="btn" type="submit">
+                {t(lang, "change_password")}
+              </button>
+            </form>
+          </section>
           <section className="card">
             <div className="card-head">
               <h2>{t(lang, "add_user")}</h2>

@@ -19,13 +19,11 @@ const TEXT = {
     title: "امسح ورقة",
     sub: "صوّر الورقة، والنظام يكتب لك الاسم والتاريخ والنص في الخانات. راجعهم قبل الحفظ.",
     back: "رجوع للقضية",
-    docs: "مستندات القضية",
   },
   en: {
     title: "Scan a paper",
     sub: "Photograph the paper; the system writes the name, the date and the text into the fields. Check them before saving.",
     back: "Back to the case",
-    docs: "The case's documents",
   },
 };
 
@@ -71,9 +69,6 @@ export default async function ScanPage({ params }: { params: Promise<{ id: strin
           <p className="muted">{s.sub}</p>
         </div>
         <div className="head-tools">
-          <a className="btn ghost" href={`/cases/${caseId}#documents`}>
-            {s.docs}
-          </a>
           <a className="btn ghost" href={`/cases/${caseId}`}>
             {s.back}
           </a>

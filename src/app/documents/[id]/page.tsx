@@ -86,14 +86,24 @@ export default async function DocumentDetailPage({
               <span className="mono small muted n">sha256 {current.sha256.slice(0, 16)}…</span>
             </div>
             {currentFile ? (
-              <div className="file-row">
-                <a className="btn tiny ghost" href={`/files/${currentFile.id}`} target="_blank" rel="noreferrer">
-                  {lang === "ar" ? "فتح" : "Open"}{" "}
-                  <span className="n">{currentFile.filename}</span>
+              <div className="file-open">
+                <a className="btn file-open-btn" href={`/documents/${doc.id}/view?v=${current.version_no}`}>
+                  {lang === "ar" ? "افتح الملف" : "Open the file"}
                 </a>
-                <span className="muted small n">
-                  {Math.max(1, Math.round(currentFile.byte_size / 1024))} KB · {currentFile.mime_type}
-                </span>
+                <div className="file-open-meta">
+                  <span className="n">{currentFile.filename}</span>
+                  <span className="muted small n">
+                    {Math.max(1, Math.round(currentFile.byte_size / 1024))} KB · {currentFile.mime_type}
+                  </span>
+                </div>
+                <a
+                  className="quiet small file-open-new"
+                  href={`/files/${currentFile.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {lang === "ar" ? "في تاب جديد" : "In a new tab"} ↗
+                </a>
               </div>
             ) : null}
             <pre className="doc">{current.body}</pre>

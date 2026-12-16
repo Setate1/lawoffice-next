@@ -117,6 +117,11 @@ export type DocumentRow = {
   created_by: string;
   version_count: number;
   last_change: string | null;
+  /** The newest uploaded file on this document, if any version carried one. */
+  file_id: number | null;
+  file_name: string | null;
+  file_mime: string | null;
+  file_size: number | null;
 };
 
 export type DocumentHead = {
@@ -531,8 +536,17 @@ export async function documentsForCase(caseId: number): Promise<DocumentRow[]> {
   return q<DocumentRow>(
     `SELECT d.id, d.title, d.created_at, u.full_name AS created_by,
             (SELECT COUNT(*) FROM document_versions v WHERE v.document_id = d.id) AS version_count,
-            (SELECT MAX(v.created_at) FROM document_versions v WHERE v.document_id = d.id) AS last_change
-       FROM documents d JOIN users u ON u.id = d.created_by
+            (SELECT MAX(v.created_at) FROM document_versions v WHERE v.document_id = d.id) AS last_change,
+            f.id AS file_id, f.filename AS file_name, f.mime_type AS file_mime, f.byte_size AS file_size
+       FROM documents d
+       JOIN users u ON u.id = d.created_by
+       LEFT JOIN LATERAL (
+            SELECT df.id, df.filename, df.mime_type, df.byte_size
+              FROM document_files df
+             WHERE df.document_id = d.id
+             ORDER BY df.version_id DESC, df.id DESC
+             LIMIT 1
+       ) f ON true
       WHERE d.case_id = $1
       ORDER BY d.title`,
     [caseId],
@@ -751,6 +765,26 @@ export async function setUserActive(
 ): Promise<void> {
   await exec("UPDATE users SET is_active = $1 WHERE id = $2", [active, userId]);
   await audit(actor, "USER_STATUS_CHANGED", "user", userId, active ? "active" : "disabled", ip);
+}
+
+/** The stored hash, for the one screen that asks for the old password again. */
+export async function userPasswordHash(userId: number): Promise<string | null> {
+  const row = await one<{ password_hash: string }>(
+    "SELECT password_hash FROM users WHERE id = $1",
+    [userId],
+  );
+  return row ? row.password_hash : null;
+}
+
+/** A new password for one user. The caller has already checked authority. */
+export async function setUserPassword(
+  userId: number,
+  password: string,
+  actor: Actor,
+  ip: string | null,
+): Promise<void> {
+  await exec("UPDATE users SET password_hash = $1 WHERE id = $2", [makePassword(password), userId]);
+  await audit(actor, "PASSWORD_CHANGED", "user", userId, "own password changed", ip);
 }
 
 export async function setCaseStatus(caseId: number, status: string): Promise<void> {
