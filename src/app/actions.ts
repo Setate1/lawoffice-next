@@ -17,7 +17,7 @@ import { randomUUID } from "node:crypto";
 import { decodeFlashBox, encodeFlashBox, FLASH_COOKIE, type FlashKind } from "@/lib/flash";
 import { formatDate, label, ruleLabel, t, tArgs, type Lang } from "@/lib/i18n";
 import * as db from "@/lib/queries";
-import { probeGenerate, probeModels, rememberedModel } from "@/lib/scan";
+import { pickModel, probeGenerate, probeModels, rememberedModel } from "@/lib/scan";
 import { getLang } from "@/lib/request";
 import {
   formErrors,
@@ -526,6 +526,36 @@ export async function changeOwnPasswordAction(formData: FormData): Promise<void>
 }
 
 // ---------------------------------------------------------------------------
+// Archiving a document (and putting it back)
+// ---------------------------------------------------------------------------
+export async function archiveDocumentAction(formData: FormData): Promise<void> {
+  const lang = await getLang();
+  const actor = await getActor();
+  if (!actor) redirect("/login/");
+
+  const documentId = Number(formData.get("documentId"));
+  const doc = await db.getDocument(documentId);
+  if (!doc) redirect("/cases");
+  if (!(await canEditCase(actor, doc.case_id))) await deny("deny_doc_edit");
+
+  const done = await db.archiveDocument(documentId, actor, await clientIp());
+  await note(done ? "ok" : "error", t(lang, done ? "document_deleted" : "document_delete_failed"));
+  redirect(`/cases/${doc.case_id}`);
+}
+
+export async function restoreDocumentAction(formData: FormData): Promise<void> {
+  const lang = await getLang();
+  const actor = await getActor();
+  if (!actor) redirect("/login/");
+  await mustBeOwner(actor, lang);
+
+  const documentId = Number(formData.get("documentId"));
+  const done = await db.restoreDocument(documentId, actor, await clientIp());
+  await note(done ? "ok" : "error", t(lang, done ? "document_restored" : "document_restore_failed"));
+  redirect("/admin/deleted");
+}
+
+// ---------------------------------------------------------------------------
 // The scan check: one click that says what the key can call and whether a
 // model actually answers. Built because "no result" told nobody anything.
 // ---------------------------------------------------------------------------
@@ -536,7 +566,7 @@ export async function scanCheckAction(): Promise<void> {
   await mustBeOwner(actor, lang);
 
   const probe = await probeModels();
-  const first = process.env.GEMINI_MODEL || rememberedModel() || probe.usable[0] || "";
+  const first = (await pickModel()) || probe.usable[0] || "";
   const test = first
     ? await probeGenerate(first)
     : { model: "", status: 0, detail: "no generateContent model was listed" };
@@ -546,6 +576,7 @@ export async function scanCheckAction(): Promise<void> {
       ? `list: ${probe.error}`
       : `list: ${probe.total} models, ${probe.usable.length} can generateContent`,
     probe.usable.length > 0 ? `ids: ${probe.usable.slice(0, 12).join(", ")}` : "",
+    first ? `pick: ${first}` : "",
     test.model
       ? `test ${test.model}: ${test.status === 200 ? "HTTP 200 ok" : `HTTP ${test.status} ${test.detail}`}`
       : `test: ${test.detail}`,

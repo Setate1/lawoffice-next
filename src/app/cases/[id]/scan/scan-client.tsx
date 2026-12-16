@@ -165,18 +165,29 @@ export function ScanClient({
       form.set("caseId", String(caseId));
       form.set("File", file, file.name);
       const response = await fetch("/api/scan", { method: "POST", body: form });
-      const data = (await response.json()) as Read & {
-        ok?: boolean;
-        error?: string;
-        reason?: string;
-        detail?: string;
-      };
+      // Read the body as text first: a platform timeout answers with an HTML
+      // page, and JSON.parse on that would have thrown us into the generic
+      // sentence with nothing to show for it.
+      const text = await response.text();
+      const empty: Read = { title: "", doc_date: "", parties: "", summary: "", text: "" };
+      let data: Read & { ok?: boolean; error?: string; reason?: string; detail?: string } = { ...empty };
+      try {
+        data = JSON.parse(text) as typeof data;
+      } catch {
+        data = {
+          ...empty,
+          ok: false,
+          error: "read_failed",
+          reason: response.status === 504 || response.status === 0 ? "timeout" : `HTTP ${response.status}`,
+          detail: text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 120),
+        };
+      }
       if (!response.ok || !data.ok) {
         if (data.error === "not_configured") {
           setMessage({ kind: "info", text: s.notConfigured });
         } else {
           // A model at capacity is not a fault of the paper: say so plainly.
-          if (data.reason === "busy") {
+          if (data.reason === "busy" || data.reason === "timeout") {
             setMessage({ kind: "info", text: s.busy });
           } else if (data.reason === "quota") {
             setMessage({ kind: "info", text: s.quota });

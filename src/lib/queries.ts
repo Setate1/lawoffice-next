@@ -130,6 +130,7 @@ export type DocumentHead = {
   case_id: number;
   case_no: string;
   case_title: string;
+  deleted_at: string | null;
 };
 
 export type VersionRow = {
@@ -547,7 +548,7 @@ export async function documentsForCase(caseId: number): Promise<DocumentRow[]> {
              ORDER BY df.version_id DESC, df.id DESC
              LIMIT 1
        ) f ON true
-      WHERE d.case_id = $1
+      WHERE d.case_id = $1 AND d.deleted_at IS NULL
       ORDER BY d.title`,
     [caseId],
   );
@@ -555,7 +556,7 @@ export async function documentsForCase(caseId: number): Promise<DocumentRow[]> {
 
 export async function getDocument(documentId: number): Promise<DocumentHead | null> {
   return one<DocumentHead>(
-    `SELECT d.id, d.title, d.case_id, c.case_no, c.title AS case_title
+    `SELECT d.id, d.title, d.case_id, c.case_no, c.title AS case_title, d.deleted_at
        FROM documents d JOIN cases c ON c.id = d.case_id
       WHERE d.id = $1`,
     [documentId],
@@ -785,6 +786,49 @@ export async function setUserPassword(
 ): Promise<void> {
   await exec("UPDATE users SET password_hash = $1 WHERE id = $2", [makePassword(password), userId]);
   await audit(actor, "PASSWORD_CHANGED", "user", userId, "own password changed", ip);
+}
+
+/** Take a document out of the office's sight without touching its history. */
+export async function archiveDocument(documentId: number, actor: Actor, ip: string | null): Promise<boolean> {
+  const changed = await exec(
+    "UPDATE documents SET deleted_at = office_now(), deleted_by = $2 WHERE id = $1 AND deleted_at IS NULL",
+    [documentId, actor.id],
+  );
+  if (changed > 0) await audit(actor, "DOCUMENT_ARCHIVED", "document", documentId, "archived", ip);
+  return changed > 0;
+}
+
+/** Put an archived document back, owner only at the call site. */
+export async function restoreDocument(documentId: number, actor: Actor, ip: string | null): Promise<boolean> {
+  const changed = await exec(
+    "UPDATE documents SET deleted_at = NULL, deleted_by = NULL WHERE id = $1 AND deleted_at IS NOT NULL",
+    [documentId],
+  );
+  if (changed > 0) await audit(actor, "DOCUMENT_RESTORED", "document", documentId, "restored", ip);
+  return changed > 0;
+}
+
+export type ArchivedDocument = {
+  id: number;
+  title: string;
+  case_id: number;
+  case_no: string;
+  deleted_at: string;
+  deleted_by: string | null;
+  version_count: number;
+};
+
+/** The owner's «المحذوف» list: everything archived, newest first. */
+export async function archivedDocuments(): Promise<ArchivedDocument[]> {
+  return q<ArchivedDocument>(
+    `SELECT d.id, d.title, d.case_id, c.case_no, d.deleted_at, u.full_name AS deleted_by,
+            (SELECT COUNT(*) FROM document_versions v WHERE v.document_id = d.id) AS version_count
+       FROM documents d
+       JOIN cases c ON c.id = d.case_id
+       LEFT JOIN users u ON u.id = d.deleted_by
+      WHERE d.deleted_at IS NOT NULL
+      ORDER BY d.deleted_at DESC`,
+  );
 }
 
 export async function setCaseStatus(caseId: number, status: string): Promise<void> {

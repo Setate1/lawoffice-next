@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
+import { archiveDocumentAction } from "@/app/actions";
 import { uploadToCaseAction } from "@/app/upload-actions";
+import { ConfirmSubmit } from "@/components/confirm-submit";
 import {
   bookHearingAction,
   createDocumentAction,
@@ -215,6 +217,14 @@ export default async function CaseDetailPage({
                             ? "افتح"
                             : "Open"}
                       </a>
+                      {edit ? (
+                        <form action={archiveDocumentAction} className="docitem-del">
+                          <input type="hidden" name="documentId" value={doc.id} />
+                          <ConfirmSubmit className="btn tiny ghost" message={t(lang, "confirm_delete_document")}>
+                            {t(lang, "delete_document")}
+                          </ConfirmSubmit>
+                        </form>
+                      ) : null}
                     </li>
                   ))}
                 </ul>

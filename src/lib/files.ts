@@ -189,7 +189,9 @@ export async function createDocumentWithPhoto(
 
   return tx(async (client) => {
     const existing = (
-      await client.query<{ id: number }>("SELECT id FROM documents WHERE case_id = $1 AND title = $2", [
+      await client.query<{ id: number }>(
+        "SELECT id FROM documents WHERE case_id = $1 AND title = $2 AND deleted_at IS NULL",
+        [
         caseId,
         clean,
       ])

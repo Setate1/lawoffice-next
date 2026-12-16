@@ -8,46 +8,54 @@ import { readPaper, ScanError, scanConfigured } from "@/lib/scan";
 // checks who is asking and whether they may edit that case, and only then does
 // the photo go to the vision model. Nothing is saved here: the answer goes
 // back to the form, and the person decides what to keep.
+//
+// Every answer from this route is JSON, including the ones nobody planned for.
+// A timeout, a crash or a bad form used to come back as an empty body or an
+// HTML page, and the page could only say "no result".
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-export async function POST(request: Request) {
-  const actor = await getActor();
-  if (!actor) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+function fail(status: number, reason: string, detail: string, model = ""): NextResponse {
+  return NextResponse.json({ ok: false, error: "read_failed", reason, detail: detail.slice(0, 200), model }, { status });
+}
 
-  let form: FormData;
+export async function POST(request: Request): Promise<NextResponse> {
   try {
-    form = await request.formData();
-  } catch {
-    return NextResponse.json({ error: "bad_request" }, { status: 400 });
-  }
+    const actor = await getActor();
+    if (!actor) return NextResponse.json({ ok: false, error: "unauthorized" }, { status: 401 });
 
-  const caseId = Number(form.get("caseId"));
-  if (!Number.isInteger(caseId) || caseId <= 0) {
-    return NextResponse.json({ error: "bad_case" }, { status: 400 });
-  }
-  if (!(await canEditCase(actor, caseId))) {
-    return NextResponse.json({ error: "forbidden" }, { status: 403 });
-  }
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return NextResponse.json({ ok: false, error: "bad_request" }, { status: 400 });
+    }
 
-  const file = form.get("File");
-  if (!(file instanceof File) || file.size === 0) {
-    return NextResponse.json({ error: "no_file" }, { status: 400 });
-  }
-  if (file.size > MAX_FILE_BYTES) {
-    return NextResponse.json({ error: "too_big" }, { status: 413 });
-  }
-  const mimeType = file.type || "image/jpeg";
-  if (!allowedType(mimeType)) {
-    return NextResponse.json({ error: "bad_type" }, { status: 415 });
-  }
+    const caseId = Number(form.get("caseId"));
+    if (!Number.isInteger(caseId) || caseId <= 0) {
+      return NextResponse.json({ ok: false, error: "bad_case" }, { status: 400 });
+    }
+    if (!(await canEditCase(actor, caseId))) {
+      return NextResponse.json({ ok: false, error: "forbidden" }, { status: 403 });
+    }
 
-  if (!scanConfigured()) {
-    return NextResponse.json({ error: "not_configured" }, { status: 503 });
-  }
+    const file = form.get("File");
+    if (!(file instanceof File) || file.size === 0) {
+      return NextResponse.json({ ok: false, error: "no_file" }, { status: 400 });
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      return NextResponse.json({ ok: false, error: "too_big" }, { status: 413 });
+    }
+    const mimeType = file.type || "image/jpeg";
+    if (!allowedType(mimeType)) {
+      return NextResponse.json({ ok: false, error: "bad_type" }, { status: 415 });
+    }
 
-  try {
+    if (!scanConfigured()) {
+      return NextResponse.json({ ok: false, error: "not_configured" }, { status: 503 });
+    }
+
     const bytes = Buffer.from(await file.arrayBuffer());
     const result = await readPaper(bytes, mimeType);
     return NextResponse.json({ ok: true, ...result });
@@ -55,16 +63,8 @@ export async function POST(request: Request) {
     // The reason travels back to the page as well as to the logs: a person
     // staring at "no result" cannot tell a quota from a bad key from a model
     // name that moved, and neither can we from a generic message.
-    const failure = error instanceof ScanError ? error : new ScanError("request_failed", String(error));
+    const failure = error instanceof ScanError ? error : new ScanError("server_error", String(error).slice(0, 200));
     console.error("scan failed:", failure.reason, "|", failure.detail, "|", failure.model);
-    return NextResponse.json(
-      {
-        error: "read_failed",
-        reason: failure.reason,
-        detail: failure.detail.slice(0, 200),
-        model: failure.model,
-      },
-      { status: 502 },
-    );
+    return fail(502, failure.reason, failure.detail, failure.model);
   }
 }

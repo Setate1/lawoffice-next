@@ -1003,3 +1003,13 @@ html[dir="ltr"] .file-open-meta > .n { text-align: left; }
   .spinner { animation-duration: 2.4s; }
   .scan-progress::before { animation: none; opacity: 1; }
 }
+
+/* The row's second action, quiet and out of the way of «افتح الملف». */
+.docitem-del { flex: 0 0 auto; margin: 0; }
+.docitem-del .btn { height: 44px; padding: 0 12px; white-space: nowrap; color: var(--muted); }
+.docitem-del .btn:hover { color: #e9a3a3; border-color: rgba(233, 163, 163, .5); }
+@media (max-width: 720px) {
+  /* Small and to the far side: the open button is the one a thumb aims for. */
+  .docitem-del { display: flex; justify-content: flex-end; }
+  .docitem-del .btn { height: 42px; width: auto; min-width: 96px; }
+}

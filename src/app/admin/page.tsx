@@ -16,6 +16,7 @@ const TEXT = {
     users: "إضافة حساب جديد أو إيقاف حساب.",
     rules: "المدد اللي بتتحسب منها المواعيد النهائية.",
     audit: "كل حركة اتعملت في النظام، بالتاريخ والوقت.",
+    deleted: "المستندات اللي اتشالت من القضايا، وترجّعها لو احتجتها.",
   },
   en: {
     title: "Admin",
@@ -23,6 +24,7 @@ const TEXT = {
     users: "Add an account, or disable one.",
     rules: "The periods the deadlines are counted from.",
     audit: "Every action taken in the system, with its date and time.",
+    deleted: "Documents taken off a case, and putting one back.",
   },
 };
 
@@ -44,6 +46,7 @@ export default async function AdminPage() {
     { href: "/admin/users", title: t(lang, "nav_users"), text: s.users },
     { href: "/admin/rules", title: t(lang, "nav_rules"), text: s.rules },
     { href: "/audit", title: t(lang, "nav_audit"), text: s.audit },
+    { href: "/admin/deleted", title: t(lang, "nav_deleted"), text: s.deleted },
   ];
 
   return (

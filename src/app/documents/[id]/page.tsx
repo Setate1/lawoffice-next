@@ -76,6 +76,8 @@ export default async function DocumentDetailPage({
         </div>
       </div>
 
+      {doc.deleted_at ? <p className="banner warn">{t(lang, "document_deleted_banner")}</p> : null}
+
       <div className="grid">
         <div className="col-main">
           <section className="card">
