@@ -166,6 +166,12 @@ export default async function CaseDetailPage({
                 ? "«رفع الملف» بيحفظ الورقة زي ما هي. «امسح الورقة» بيقراها ويكتب لك الاسم والتاريخ والنص، وتراجعهم قبل الحفظ."
                 : "Upload keeps the paper as it is. Scan reads it and fills in the name, the date and the text for you to check before saving."}
             </p>
+            {docsAllowed ? (
+              <a className="upload-docs" href="#documents">
+                {lang === "ar" ? "مستندات القضية" : "The case's documents"}{" "}
+                <span className="n">({documents.length})</span> ←
+              </a>
+            ) : null}
           </form>
         </section>
       ) : null}
@@ -458,7 +464,7 @@ export default async function CaseDetailPage({
         </div>
 
         <div className="col-side">
-          <section className="card">
+          <section className="card" id="documents">
             <div className="card-head">
               <h2>{t(lang, "documents")}</h2>
               {docsAllowed ? <span className="muted small">{t(lang, "every_version")}</span> : null}
