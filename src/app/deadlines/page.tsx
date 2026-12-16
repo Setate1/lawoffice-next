@@ -107,14 +107,12 @@ export default async function DeadlinesPage() {
       </div>
 
       <div className="card note-card">
-        <div className="card-head">
-          <h2>{t(lang, "rules_in_force")}</h2>
-          {actor.role === "owner" ? (
-            <a className="more" href="/admin/rules">
-              {t(lang, "edit_rules")} ←
-            </a>
-          ) : null}
-        </div>
+        {/* The rules behind the dates are reference: folded away, the page is
+            the list of deadlines and nothing else. */}
+        <details className="fold-card">
+          <summary>
+            <h2>{t(lang, "rules_in_force")}</h2>
+          </summary>
         <table className="table tight">
           <thead>
             <tr>
@@ -137,6 +135,12 @@ export default async function DeadlinesPage() {
             ))}
           </tbody>
         </table>
+        </details>
+        {actor.role === "owner" ? (
+          <a className="more" href="/admin/rules">
+            {t(lang, "edit_rules")} ←
+          </a>
+        ) : null}
       </div>
     </>
   );

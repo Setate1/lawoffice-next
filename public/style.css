@@ -154,8 +154,28 @@ html.leaving main { animation: lift .16s ease-in-out both; }
 .table tbody tr { animation: rowin .3s var(--ease) both; animation-delay: calc(min(var(--i, 0), 12) * 16ms + 70ms); }
 tr.row-new td, .versions li.row-new { animation: glow 1.9s ease-out both; }
 
-.btn, .badge, .lang-toggle, .topbar nav a, .card, .doclist li a, .versions a {
-  transition: background-color .18s ease, border-color .18s ease, color .18s ease, transform .18s ease;
+/* ---------- a change eases in, it does not snap ----------
+   Everything that answers the pointer gets the same short transition: the
+   top bar and its links, the buttons and badges, the dashboard tiles, the
+   cards, the table rows and their cells, the document links, the fields. One
+   duration (150ms) and the same curve the rest of the page already uses, so
+   hovering reads as a movement instead of a switch. It runs both ways: the
+   colour fades back out when the pointer leaves.
+   `:where()` keeps the weight at zero, so any component that wants a
+   different timing later can still set its own transition and win. */
+:where(a, button, .btn, .badge, .role, .card, .stat, .lang-toggle, .quiet, .more,
+  .topbar nav a, .doclist li a, .versions a, .file-row, .table tbody tr, .table td,
+  .admin-tile,
+  input, select, textarea) {
+  transition:
+    color .15s var(--ease),
+    background-color .15s var(--ease),
+    border-color .15s var(--ease),
+    box-shadow .15s var(--ease),
+    transform .15s var(--ease),
+    opacity .15s var(--ease),
+    translate .15s var(--ease),
+    text-decoration-color .15s var(--ease);
 }
 .btn:hover { transform: translateY(-1px); }
 
@@ -315,13 +335,25 @@ textarea { resize: vertical; font-family: inherit; }
 
 /* ---------- buttons ---------- */
 .btn {
+  position: relative; isolation: isolate;
   display: inline-block; color: var(--brand-ink); cursor: pointer;
   background: linear-gradient(135deg, var(--brand-3) 0%, var(--brand) 55%, var(--brand-2) 100%);
   border: 1px solid rgba(255, 255, 255, .18);
   padding: 9px 16px; border-radius: 10px; font-size: 13.5px; font-weight: 600;
   box-shadow: 0 12px 26px -18px rgba(211, 160, 74, .9);
 }
-.btn:hover { background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%); text-decoration: none; }
+/* The hover shade is a gradient, and a gradient cannot be interpolated: it
+   would jump. So it sits in a layer of its own on top of the button's own
+   background and fades in, and the label stays above both. */
+.btn::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  border-radius: inherit; pointer-events: none;
+  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%);
+  opacity: 0;
+  transition: opacity .15s var(--ease);
+}
+.btn:not(.ghost):hover::before { opacity: 1; }
+.btn:hover { text-decoration: none; }
 .btn.ghost {
   background: rgba(226, 205, 170, .06); color: var(--ink);
   border-color: var(--line); box-shadow: none; font-weight: 500;
@@ -344,7 +376,6 @@ textarea { resize: vertical; font-family: inherit; }
 .btn:active {
   animation: btn-press .16s var(--ease) both;
   transform: translateY(1px) scale(.965);
-  background: linear-gradient(135deg, var(--brand) 0%, var(--brand-2) 100%);
   box-shadow:
     0 0 0 3px rgba(211, 160, 74, .22),
     0 0 24px 3px rgba(211, 160, 74, .50),
@@ -354,6 +385,7 @@ textarea { resize: vertical; font-family: inherit; }
    plain `a:hover` rule below would otherwise turn the text light gold on a
    brass background, which is exactly when it must stay legible. */
 .btn:hover, .btn:active { color: var(--brand-ink); }
+.btn:active::before { opacity: 1; }
 .btn.ghost:active {
   background: rgba(226, 205, 170, .20);
   box-shadow:
@@ -382,8 +414,19 @@ textarea { resize: vertical; font-family: inherit; }
 html[dir="rtl"] .stat .k { text-align: right; }
 html[dir="ltr"] .stat .k { text-align: left; }
 .stat .l { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
-a.stat:hover { border-color: rgba(211, 160, 74, .42); background-color: rgba(211, 160, 74, .06); }
+a.stat:hover {
+  border-color: rgba(211, 160, 74, .42);
+  background-color: rgba(211, 160, 74, .06);
+  /* `translate`, not `transform`: the tile's entrance animation keeps
+     `transform` at its last keyframe, and an animation beats a normal
+     declaration, so a transform here would never be seen. */
+  translate: 0 -2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 26px 50px -34px rgba(211, 160, 74, .55);
+}
 @media (max-width: 720px) {
+  /* five short items have to fit across the bar without a scroll */
+  .topbar nav { gap: 15px; }
+  .topbar nav a { font-size: 13px; }
   .stats { grid-template-columns: 1fr; gap: 8px; }
   .stat {
     display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
@@ -404,6 +447,110 @@ a.stat:hover { border-color: rgba(211, 160, 74, .42); background-color: rgba(211
   .file-row { padding: 10px 15px; gap: 6px; }
   .file-row .btn { width: 100%; }
   .file-row .btn .n { overflow-wrap: anywhere; }
+}
+
+/* ---------- a form that opens when you need it ----------
+   The case page used to show five forms at once, so the data sat between walls
+   of inputs. Each one now hides behind its own handle and opens on a tap. The
+   element is a plain <details>, so it works with no script at all and the
+   keyboard and screen readers already understand it. */
+details.fold > summary {
+  list-style: none; cursor: pointer; user-select: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 14px; border-radius: 10px;
+  background: rgba(226, 205, 170, .06); border: 1px solid var(--line);
+  color: var(--ink); font-size: 13.5px; font-weight: 500;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), color .15s var(--ease);
+}
+details.fold > summary::-webkit-details-marker { display: none; }
+details.fold > summary::after { content: "+"; color: var(--brand-3); font-size: 17px; font-weight: 600; line-height: 1; }
+details.fold[open] > summary::after { content: "\2013"; }
+details.fold > summary:hover { background-color: rgba(226, 205, 170, .14); border-color: var(--brand); color: #fff; }
+details.fold > summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+details.fold[open] > summary { margin-bottom: 12px; }
+details.fold .form-title { display: none; }
+@media (max-width: 720px) {
+  details.fold > summary { min-height: 46px; font-size: 14px; }
+}
+
+/* A whole card whose heading is the handle, for a panel that is reference
+   rather than work (the rule table under the deadlines). */
+details.fold-card > summary {
+  list-style: none; cursor: pointer; user-select: none;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 15px 18px; border-bottom: 1px solid var(--line-2);
+  transition: background-color .15s var(--ease);
+}
+details.fold-card > summary::-webkit-details-marker { display: none; }
+details.fold-card > summary::after { content: "+"; color: var(--brand-3); font-size: 18px; font-weight: 600; line-height: 1; }
+details.fold-card[open] > summary::after { content: "\2013"; }
+details.fold-card > summary:hover { background-color: rgba(211, 160, 74, .06); }
+details.fold-card > summary h2 { margin: 0; font-size: 18px; }
+@media (max-width: 720px) {
+  details.fold-card > summary { padding: 13px 15px; min-height: 48px; }
+  details.fold-card > summary h2 { font-size: 17px; }
+}
+
+/* ---------- the admin areas, one tile each ---------- */
+.admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+.admin-tile {
+  display: block; padding: 18px;
+  border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--card);
+  backdrop-filter: blur(18px) saturate(122%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 24px 60px -40px rgba(0, 0, 0, .95);
+  transition: background-color .15s var(--ease), border-color .15s var(--ease), translate .15s var(--ease);
+}
+.admin-tile b { display: block; font-size: 16px; color: var(--ink); margin-bottom: 3px; }
+.admin-tile span { display: block; font-size: 12.5px; color: var(--muted); }
+.admin-tile:hover { border-color: rgba(211, 160, 74, .42); background-color: rgba(211, 160, 74, .06); translate: 0 -2px; }
+@media (max-width: 720px) {
+  .admin-tile { padding: 15px; }
+}
+
+/* The status change is rare: it sits as a single handle under the upload card. */
+.fold-status { margin: -6px 0 18px; }
+.fold-status > summary { width: fit-content; }
+.fold-status[open] > summary { margin-bottom: 10px; }
+.fold-status .case-status-form { margin-bottom: 0; }
+
+/* The file picker's own button, dressed to match the page instead of the
+   browser's grey default. The word on it comes from the phone's language. */
+input[type="file"]::file-selector-button {
+  font: inherit; margin-inline-end: 10px; padding: 7px 13px; border-radius: 8px;
+  border: 1px solid var(--line); background: rgba(226, 205, 170, .12); color: var(--ink);
+  cursor: pointer;
+  transition: background-color .15s var(--ease), border-color .15s var(--ease);
+}
+input[type="file"]::file-selector-button:hover { background: rgba(226, 205, 170, .2); border-color: var(--brand); }
+
+/* ---------- the upload card, first on the case page ---------- */
+/* Two fields and a button in one row on a desk, stacked on a phone. The brass
+   edge is there so the eye lands on it before the tables. */
+.upload-card { border-color: rgba(211, 160, 74, .34); }
+.upload-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.upload-row .field { margin-bottom: 0; }
+.upload-row .btn { min-height: 42px; white-space: nowrap; }
+.upload-card input[type="file"] { min-height: 44px; padding: 10px 11px; }
+@media (max-width: 720px) {
+  .upload-row { grid-template-columns: 1fr; gap: 10px; }
+  .upload-row .btn { width: 100%; min-height: 46px; }
+  .upload-card .card-head { padding-bottom: 6px; }
+}
+
+/* ---------- photographing a paper ---------- */
+.scan-input { margin-bottom: 12px; }
+.scan-preview { margin: 0 0 14px; }
+.scan-preview img {
+  display: block; width: 100%; max-height: 340px; object-fit: contain;
+  border-radius: 12px; border: 1px solid var(--line-2); background: rgba(0, 0, 0, .35);
+}
+.scan-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.scan-actions .btn { flex: 1 1 auto; }
+.scan-banner { margin: 14px 0 0; }
+.scan-text { min-height: 220px; line-height: 1.9; }
+@media (max-width: 720px) {
+  .scan-preview img { max-height: 260px; }
+  .scan-actions .btn { flex: 1 1 100%; }
 }
 
 /* ---------- banners ---------- */
@@ -580,6 +727,7 @@ body.lang-ar *, body.lang-ar *::placeholder { letter-spacing: 0 !important; text
   }
   .table tbody tr:last-child { margin-bottom: 14px; }
   .table tbody tr:hover td { background: none; }
+  .admin-tile:hover { border-color: var(--line-2); background-color: var(--card); translate: none; }
   .table td {
     display: block;
     border-bottom: 0;
@@ -631,4 +779,26 @@ body.lang-ar *, body.lang-ar *::placeholder { letter-spacing: 0 !important; text
   .login-wrap { padding-top: 4vh; }
   .login-card { width: 100%; max-width: 400px; padding: 24px 20px 20px; border-radius: 18px; }
   .login-title { font-size: 20px; }
+}
+
+/* ---------- a finger is not a pointer ----------
+   A touch screen has no hover, but a browser still applies :hover to whatever
+   was last tapped, so a tile or a button would stay lit after the tap. Where
+   there is no real pointer, every hover state is put back to its resting
+   look. The press animation is untouched: that one answers the finger. */
+@media (hover: none) {
+  a:hover { text-decoration: none; }
+  .btn:hover { transform: none; }
+  .btn:hover::before, .btn:not(.ghost):hover::before { opacity: 0; }
+  .btn.ghost:hover { background: rgba(226, 205, 170, .06); color: var(--ink); }
+  .topbar nav a:hover { color: var(--ink-2); }
+  .topbar nav a.on:hover { color: var(--brand-3); }
+  .lang-toggle:hover { border-color: var(--line); color: var(--brand-3); }
+  .table tbody tr:hover td { background: none; }
+  a.stat:hover {
+    border-color: var(--line-2);
+    background-color: var(--card);
+    translate: none;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 24px 60px -40px rgba(0, 0, 0, .95);
+  }
 }

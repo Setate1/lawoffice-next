@@ -126,7 +126,42 @@ export default async function CaseDetailPage({
         </div>
       </div>
 
+      {/* The one action the office does most often from a phone, so it sits at
+          the top of the case and asks for two things only: the file, and a
+          name for it. The note is filled in from the file name. */}
       {edit ? (
+        <section className="card upload-card">
+          <div className="card-head">
+            <h2>{lang === "ar" ? "رفع مستند على القضية" : "Upload a document"}</h2>
+            <a className="btn tiny ghost" href={`/cases/${found.id}/scan`}>
+              {lang === "ar" ? "امسح الورقة" : "Scan a paper"}
+            </a>
+          </div>
+          <form action={uploadToCaseAction} className="card-form upload-row">
+            <input type="hidden" name="caseId" value={found.id} />
+            <label className="field">
+              {lang === "ar" ? "الملف" : "File"}
+              <input type="file" name="File" accept="application/pdf,image/*,text/plain" required />
+            </label>
+            <label className="field">
+              {lang === "ar" ? "اسم المستند (اختياري)" : "Document name (optional)"}
+              <input
+                type="text"
+                name="Title"
+                maxLength={200}
+                placeholder={lang === "ar" ? "لو سايبه فاضي هياخد اسم الملف" : "Left empty, it takes the file name"}
+              />
+            </label>
+            <button className="btn" type="submit">
+              {lang === "ar" ? "رفع الملف" : "Upload"}
+            </button>
+          </form>
+        </section>
+      ) : null}
+
+      {edit ? (
+        <details className="fold fold-status">
+          <summary>{t(lang, "case_status")}</summary>
         <form action={setCaseStatusAction} className="case-status-form">
           <input type="hidden" name="caseId" value={found.id} />
           <label className="field">
@@ -143,6 +178,7 @@ export default async function CaseDetailPage({
             {t(lang, "save")}
           </button>
         </form>
+        </details>
       ) : null}
 
       <div className="case-meta">
@@ -223,7 +259,7 @@ export default async function CaseDetailPage({
 
             {book ? (
               <div className="card-form">
-                <div className="form-title">{t(lang, "book_hearing")}</div>
+                <details className="fold"><summary>{t(lang, "book_hearing")}</summary>
                 <p className="muted small">{t(lang, "book_hint")}</p>
                 <form action={bookHearingAction}>
                   <input type="hidden" name="caseId" value={found.id} />
@@ -262,7 +298,7 @@ export default async function CaseDetailPage({
                   <button className="btn" type="submit">
                     {t(lang, "book_hearing")}
                   </button>
-                </form>
+                </form></details>
               </div>
             ) : null}
           </section>
@@ -374,7 +410,7 @@ export default async function CaseDetailPage({
 
             {edit ? (
               <div className="card-form">
-                <div className="form-title">{t(lang, "record_event")}</div>
+                <details className="fold"><summary>{t(lang, "record_event")}</summary>
                 <form action={recordEventAction}>
                   <input type="hidden" name="caseId" value={found.id} />
                   <div className="form-row">
@@ -404,7 +440,7 @@ export default async function CaseDetailPage({
                   <button className="btn" type="submit">
                     {t(lang, "save_event")}
                   </button>
-                </form>
+                </form></details>
               </div>
             ) : null}
           </section>
@@ -432,7 +468,7 @@ export default async function CaseDetailPage({
                 </ul>
                 {edit ? (
                   <div className="card-form">
-                    <div className="form-title">{t(lang, "new_document")}</div>
+                    <details className="fold"><summary>{t(lang, "new_document")}</summary>
                     <form action={createDocumentAction}>
                       <input type="hidden" name="caseId" value={found.id} />
                       <label className="field">
@@ -450,37 +486,9 @@ export default async function CaseDetailPage({
                       <button className="btn" type="submit">
                         {t(lang, "create_document")}
                       </button>
-                    </form>
+                    </form></details>
 
-                    {/* A file from the phone: the picker offers the camera and
-                        the gallery, and the bytes are stored in the database,
-                        because a deployment's own filesystem is thrown away. */}
-                    <form action={uploadToCaseAction} className="upload-form">
-                      <input type="hidden" name="caseId" value={found.id} />
-                      <div className="form-title">
-                        {lang === "ar" ? "رفع ملف (PDF أو صورة)" : "Upload a file (PDF or image)"}
-                      </div>
-                      <label className="field">
-                        {t(lang, "title")}
-                        <input
-                          type="text"
-                          name="Title"
-                          maxLength={200}
-                          placeholder={lang === "ar" ? "اسم المستند (اختياري)" : "Document name (optional)"}
-                        />
-                      </label>
-                      <label className="field">
-                        {lang === "ar" ? "الملف" : "File"}
-                        <input type="file" name="File" accept="application/pdf,image/*,text/plain" required />
-                      </label>
-                      <label className="field">
-                        {t(lang, "change_note")}
-                        <input type="text" name="Note" maxLength={200} placeholder={t(lang, "note_ph")} />
-                      </label>
-                      <button className="btn" type="submit">
-                        {lang === "ar" ? "رفع الملف" : "Upload"}
-                      </button>
-                    </form>
+
                   </div>
                 ) : null}
               </>

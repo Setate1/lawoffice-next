@@ -167,3 +167,71 @@ export async function uploadToCase(
   const version = await addFileVersion(documentId, filename, mimeType, bytes, note, actor);
   return { documentId, version };
 }
+
+/**
+ * A document built from a photographed paper: the text the model read becomes
+ * the version's body, and the photograph is attached to that same version. The
+ * person has already seen and corrected the text before this runs.
+ */
+export async function createDocumentWithPhoto(
+  caseId: number,
+  title: string,
+  body: string,
+  note: string | null,
+  filename: string,
+  mimeType: string,
+  bytes: Buffer,
+  actor: Actor,
+): Promise<{ documentId: number; version: number }> {
+  const clean = (title.trim() || filename.replace(/\.[^.]+$/, "")).slice(0, 200);
+  const digest = createHash("sha256").update(bytes).digest("hex");
+  const text = body.trim().length > 0 ? body.trim() : `ملف مرفوع: ${filename}`;
+
+  return tx(async (client) => {
+    const existing = (
+      await client.query<{ id: number }>("SELECT id FROM documents WHERE case_id = $1 AND title = $2", [
+        caseId,
+        clean,
+      ])
+    ).rows[0];
+
+    let documentId: number;
+    if (existing) {
+      documentId = existing.id;
+    } else {
+      const inserted = await client.query<{ id: number }>(
+        "INSERT INTO documents (case_id, title, created_by) VALUES ($1, $2, $3) RETURNING id",
+        [caseId, clean, actor.id],
+      );
+      documentId = Number(inserted.rows[0].id);
+      await auditWith(client, actor, "DOCUMENT_CREATED", "document", documentId, clean);
+    }
+
+    const last = (
+      await client.query<{ version_no: number }>(
+        `SELECT version_no FROM document_versions
+          WHERE document_id = $1 ORDER BY version_no DESC LIMIT 1 FOR UPDATE`,
+        [documentId],
+      )
+    ).rows[0];
+    const next = (last?.version_no ?? 0) + 1;
+
+    const version = await client.query<{ id: number }>(
+      `INSERT INTO document_versions (document_id, version_no, body, note, sha256, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id`,
+      [documentId, next, text, note, digest, actor.id],
+    );
+
+    await client.query(
+      `INSERT INTO document_files
+          (document_id, version_id, filename, mime_type, byte_size, sha256, bytes, created_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [documentId, Number(version.rows[0].id), filename, mimeType, bytes.length, digest, bytes, actor.id],
+    );
+
+    await auditWith(client, actor, "FILE_UPLOADED", "document", documentId,
+      `version ${next}: ${filename} (${mimeType}, ${bytes.length} bytes, read from a photo)`);
+    return { documentId, version: next };
+  });
+}
