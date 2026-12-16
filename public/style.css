@@ -527,14 +527,41 @@ input[type="file"]::file-selector-button:hover { background: rgba(226, 205, 170,
 /* Two fields and a button in one row on a desk, stacked on a phone. The brass
    edge is there so the eye lands on it before the tables. */
 .upload-card { border-color: rgba(211, 160, 74, .34); }
-.upload-row { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.upload-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); gap: 12px; align-items: end; }
 .upload-row .field { margin-bottom: 0; }
 .upload-row .btn { min-height: 42px; white-space: nowrap; }
+/* The two things a person can do with a paper, side by side and the same
+   size: keep it as it is, or have it read. Neither hides in a heading. */
+.upload-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 10px; }
+.upload-actions .btn { flex: 0 1 260px; }
+.upload-actions .scan-cta { color: var(--brand-3); border-color: rgba(211, 160, 74, .42); }
+.upload-actions .scan-cta:hover { background-color: rgba(211, 160, 74, .12); color: var(--brand-3); border-color: var(--brand); }
+.upload-hint { grid-column: 1 / -1; margin: -2px 0 0; font-size: 12.5px; line-height: 1.7; color: var(--muted); }
 .upload-card input[type="file"] { min-height: 44px; padding: 10px 11px; }
 @media (max-width: 720px) {
   .upload-row { grid-template-columns: 1fr; gap: 10px; }
   .upload-row .btn { width: 100%; min-height: 46px; }
+  .upload-actions { flex-direction: column; }
+  .upload-actions .btn { flex: 1 1 auto; }
+  .upload-hint { font-size: 12px; }
   .upload-card .card-head { padding-bottom: 6px; }
+}
+
+/* ---------- the two ways to give the app a paper ---------- */
+/* The real form field and the camera field are both kept in the page but out
+   of sight: they are opened by the two buttons, and `position: absolute` with
+   a 1px box (not `display: none`) keeps them focusable and clickable on the
+   phones that refuse to open a hidden file field. */
+.filepick-real, .filepick-hidden {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+.filepick { display: grid; gap: 8px; }
+.filepick-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.filepick-buttons .btn { flex: 1 1 auto; }
+.filepick-name { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .filepick-buttons .btn { flex: 1 1 100%; }
 }
 
 /* ---------- photographing a paper ---------- */

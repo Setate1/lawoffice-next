@@ -28,6 +28,8 @@ type Read = {
 const T = {
   ar: {
     pick: "صوّر الورقة أو اختار صورة",
+    camera: "صوّر بالكاميرا",
+    choose: "اختار صورة أو PDF من الجهاز",
     reading: "بمسح الورقة…",
     read: "امسح الورقة",
     retry: "امسح تاني",
@@ -47,6 +49,8 @@ const T = {
   },
   en: {
     pick: "Photograph the paper, or choose a picture",
+    camera: "Take the photo",
+    choose: "Choose an image or PDF",
     reading: "Scanning the paper…",
     read: "Scan the paper",
     retry: "Scan again",
@@ -100,6 +104,7 @@ export function ScanClient({
 }) {
   const s = T[lang];
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
@@ -189,16 +194,33 @@ export function ScanClient({
           <span className="muted small n">{caseNo}</span>
         </div>
         <div className="card-form">
-          {/* No `capture` attribute: the phone's own picker offers the camera
-              and the gallery, and he picks. Forcing the camera would take the
-              gallery away. */}
+          {/* Two inputs, two buttons. The camera one is exactly `image/*` with
+              `capture="environment"`, which is what makes Android open the rear
+              still camera; a mixed accept list is what opened the video camera
+              before. The other one keeps the gallery and PDFs reachable. */}
           <input
             ref={fileRef}
             type="file"
             accept="image/*,application/pdf"
             onChange={onPick}
-            className="scan-input"
+            className="filepick-real"
           />
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            onChange={onPick}
+            className="filepick-hidden"
+          />
+          <div className="filepick-buttons scan-pick">
+            <button className="btn ghost" type="button" onClick={() => cameraRef.current?.click()}>
+              {s.camera}
+            </button>
+            <button className="btn ghost" type="button" onClick={() => fileRef.current?.click()}>
+              {s.choose}
+            </button>
+          </div>
           {preview ? (
             <div className="scan-preview">
               {/* eslint-disable-next-line @next/next/no-img-element */}

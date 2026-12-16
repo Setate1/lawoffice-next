@@ -9,6 +9,7 @@ import {
   setCaseStatusAction,
   setDeadlineStatusAction,
 } from "@/app/actions";
+import { FilePick } from "@/components/file-pick";
 import { D, Forbidden, StatusBadge, rowStyle } from "@/components/ui";
 import { canBookHearing, canEditCase, canOpenDocuments, canViewCase, clientIp, requireActor } from "@/lib/auth";
 import { codeLabel, detailText, label, t, todayInOffice, toLocalInput, type Lang } from "@/lib/i18n";
@@ -133,16 +134,16 @@ export default async function CaseDetailPage({
         <section className="card upload-card">
           <div className="card-head">
             <h2>{lang === "ar" ? "رفع مستند على القضية" : "Upload a document"}</h2>
-            <a className="btn tiny ghost" href={`/cases/${found.id}/scan`}>
-              {lang === "ar" ? "امسح الورقة" : "Scan a paper"}
-            </a>
+            <span className="muted small">
+              {lang === "ar" ? "الملف زي ما هو، أو امسحه ونكتب بياناته" : "Keep the file as it is, or scan it"}
+            </span>
           </div>
           <form action={uploadToCaseAction} className="card-form upload-row">
             <input type="hidden" name="caseId" value={found.id} />
-            <label className="field">
+            <div className="field">
               {lang === "ar" ? "الملف" : "File"}
-              <input type="file" name="File" accept="application/pdf,image/*,text/plain" required />
-            </label>
+              <FilePick lang={lang} />
+            </div>
             <label className="field">
               {lang === "ar" ? "اسم المستند (اختياري)" : "Document name (optional)"}
               <input
@@ -152,9 +153,19 @@ export default async function CaseDetailPage({
                 placeholder={lang === "ar" ? "لو سايبه فاضي هياخد اسم الملف" : "Left empty, it takes the file name"}
               />
             </label>
-            <button className="btn" type="submit">
-              {lang === "ar" ? "رفع الملف" : "Upload"}
-            </button>
+            <div className="upload-actions">
+              <button className="btn" type="submit">
+                {lang === "ar" ? "رفع الملف" : "Upload"}
+              </button>
+              <a className="btn ghost scan-cta" href={`/cases/${found.id}/scan`}>
+                {lang === "ar" ? "امسح الورقة" : "Scan a paper"}
+              </a>
+            </div>
+            <p className="upload-hint">
+              {lang === "ar"
+                ? "«رفع الملف» بيحفظ الورقة زي ما هي. «امسح الورقة» بيقراها ويكتب لك الاسم والتاريخ والنص، وتراجعهم قبل الحفظ."
+                : "Upload keeps the paper as it is. Scan reads it and fills in the name, the date and the text for you to check before saving."}
+            </p>
           </form>
         </section>
       ) : null}
