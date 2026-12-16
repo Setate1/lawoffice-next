@@ -533,7 +533,35 @@ export async function updateRule(
 // ---------------------------------------------------------------------------
 // Document versions: append-only, numbered inside a transaction
 // ---------------------------------------------------------------------------
+// The archive migration adds documents.deleted_at. Until it has been run on a
+// database, reading must still work: a missing column is a reason to skip the
+// filter, not a reason to take the case page down. Writing stays strict, so the
+// scan page can say plainly that the database needs the update.
+let archiveReady: boolean | null = null;
+let archiveCheckedAt = 0;
+const ARCHIVE_CHECK_MS = 60_000;
+
+async function archiveReadyNow(): Promise<boolean> {
+  // Re-asked once a minute, so a migration run after a deploy is picked up by
+  // the next request instead of waiting for this server process to die.
+  if (archiveReady !== null && Date.now() - archiveCheckedAt < ARCHIVE_CHECK_MS) return archiveReady;
+  try {
+    const row = await one<{ ok: boolean }>(
+      `SELECT EXISTS (
+         SELECT 1 FROM information_schema.columns
+          WHERE table_name = 'documents' AND column_name = 'deleted_at'
+       ) AS ok`,
+    );
+    archiveReady = Boolean(row?.ok);
+  } catch {
+    archiveReady = false;
+  }
+  archiveCheckedAt = Date.now();
+  return archiveReady;
+}
+
 export async function documentsForCase(caseId: number): Promise<DocumentRow[]> {
+  const archived = await archiveReadyNow();
   return q<DocumentRow>(
     `SELECT d.id, d.title, d.created_at, u.full_name AS created_by,
             (SELECT COUNT(*) FROM document_versions v WHERE v.document_id = d.id) AS version_count,
@@ -548,15 +576,17 @@ export async function documentsForCase(caseId: number): Promise<DocumentRow[]> {
              ORDER BY df.version_id DESC, df.id DESC
              LIMIT 1
        ) f ON true
-      WHERE d.case_id = $1 AND d.deleted_at IS NULL
+      WHERE d.case_id = $1${archived ? " AND d.deleted_at IS NULL" : ""}
       ORDER BY d.title`,
     [caseId],
   );
 }
 
 export async function getDocument(documentId: number): Promise<DocumentHead | null> {
+  const archived = await archiveReadyNow();
   return one<DocumentHead>(
-    `SELECT d.id, d.title, d.case_id, c.case_no, c.title AS case_title, d.deleted_at
+    `SELECT d.id, d.title, d.case_id, c.case_no, c.title AS case_title,
+            ${archived ? "d.deleted_at" : "NULL::timestamp AS deleted_at"}
        FROM documents d JOIN cases c ON c.id = d.case_id
       WHERE d.id = $1`,
     [documentId],
@@ -820,6 +850,7 @@ export type ArchivedDocument = {
 
 /** The owner's «المحذوف» list: everything archived, newest first. */
 export async function archivedDocuments(): Promise<ArchivedDocument[]> {
+  if (!(await archiveReadyNow())) return [];
   return q<ArchivedDocument>(
     `SELECT d.id, d.title, d.case_id, c.case_no, d.deleted_at, u.full_name AS deleted_by,
             (SELECT COUNT(*) FROM document_versions v WHERE v.document_id = d.id) AS version_count

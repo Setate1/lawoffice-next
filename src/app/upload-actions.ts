@@ -110,46 +110,71 @@ export async function uploadVersionAction(formData: FormData): Promise<void> {
   redirect(`/documents/${doc.id}?v=${version}&new=1`);
 }
 
-/** Save what the camera read: the corrected text plus the photograph itself. */
-export async function saveScanAction(formData: FormData): Promise<void> {
+/** Save what the camera read: the corrected text plus the photograph itself.
+ *
+ * This returns a result instead of redirecting, on purpose. A server action
+ * that throws leaves the page with nothing to show — which is exactly how a
+ * save could fail and look like the button did nothing at all. Now every
+ * refusal and every database error comes back as a sentence the page prints.
+ */
+export type SaveScanResult =
+  | { ok: true; documentId: number; version: number }
+  | { ok: false; message: string };
+
+export async function saveScanAction(formData: FormData): Promise<SaveScanResult> {
   const actor = await getActor();
-  if (!actor) redirect("/login");
+  if (!actor) return { ok: false, message: "انتهت الجلسة. سجّل دخول تاني وبعدها احفظ." };
 
   const caseId = Number(formData.get("caseId"));
-  if (!Number.isInteger(caseId) || caseId <= 0) redirect("/cases");
-  if (!(await canEditCase(actor, caseId))) redirect(`/cases/${caseId}`);
+  if (!Number.isInteger(caseId) || caseId <= 0) {
+    return { ok: false, message: "القضية مش معروفة. ارجع للقضية وجرّب تاني." };
+  }
+  if (!(await canEditCase(actor, caseId))) {
+    return { ok: false, message: "مش مسموح لك تحفظ مستندات على القضية دي." };
+  }
 
   const file = formData.get("File");
   if (!(file instanceof File) || file.size === 0) {
-    await note("error", "الملف مش موجود. جرّب تصوّر الورقة تاني.");
-    redirect(`/cases/${caseId}/scan`);
+    return { ok: false, message: "الملف مش موجود. صوّر الورقة تاني." };
   }
-  if (file.size > MAX_FILE_BYTES) {
-    await note("error", tooBig());
-    redirect(`/cases/${caseId}/scan`);
-  }
+  if (file.size > MAX_FILE_BYTES) return { ok: false, message: tooBig() };
   const mime = file.type || "image/jpeg";
-  if (!allowedType(mime)) {
-    await note("error", wrongType());
-    redirect(`/cases/${caseId}/scan`);
-  }
+  if (!allowedType(mime)) return { ok: false, message: wrongType() };
 
   const bytes = Buffer.from(await file.arrayBuffer());
   const title = String(formData.get("Title") ?? "").trim();
   const body = String(formData.get("Body") ?? "");
   const noteText = String(formData.get("Note") ?? "").trim();
 
-  const saved = await createDocumentWithPhoto(
-    caseId,
-    title,
-    body,
-    noteText.length > 0 ? noteText.slice(0, 200) : "مقروء من صورة".slice(0, 200),
-    file.name.slice(0, 200),
-    mime,
-    bytes,
-    actor,
-  );
-
-  await note("ok", "تم حفظ الورقة على القضية.");
-  redirect(`/documents/${saved.documentId}?v=${saved.version}&new=1`);
+  try {
+    const saved = await createDocumentWithPhoto(
+      caseId,
+      title,
+      body,
+      noteText.length > 0 ? noteText.slice(0, 200) : "مقروء من صورة",
+      file.name.slice(0, 200),
+      mime,
+      bytes,
+      actor,
+    );
+    return { ok: true, documentId: saved.documentId, version: saved.version };
+  } catch (error) {
+    const code = String((error as { code?: string }).code ?? "");
+    console.error("save scan failed:", code, String(error).slice(0, 300));
+    if (code === "42703") {
+      // A column the app expects is not in the database yet: the migration
+      // has not been run. Say so instead of swallowing it.
+      return {
+        ok: false,
+        message: "قاعدة البيانات محتاجة تحديث صغير. مش هنقدر نحفظ قبل ما يتعمل.",
+      };
+    }
+    if (code === "23503" || code === "23502" || code === "23514") {
+      return { ok: false, message: `الحفظ اترفض من قاعدة البيانات (${code}). جرّب تاني أو كلّمنا.` };
+    }
+    return {
+      ok: false,
+      message: `الحفظ فشل${code ? ` (${code})` : ""}. جرّب تاني، ولو اتكرر ابعتلنا الرسالة دي.`,
+    };
+  }
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { saveScanAction } from "@/app/upload-actions";
@@ -42,6 +43,7 @@ const T = {
     text: "نص الورقة (عدّله لو فيه غلط)",
     note: "ملاحظة على النسخة (اختياري)",
     save: "احفظ الورقة على القضية",
+    saveFailed: "مش قادر أوصل للسيرفر. جرّب تحفظ تاني.",
     saving: "بحفظ…",
     fromPhoto: "اللي اتكتب فوق جه من الصورة — راجعه قبل الحفظ",
     notConfigured: "المسح مش مفعّل على السيرفر دلوقتي. تقدر تكتب اسم المستند والنص بنفسك وتحفظ عادي.",
@@ -67,6 +69,7 @@ const T = {
     text: "The paper's text (fix anything wrong)",
     note: "Note on this version (optional)",
     save: "Save the paper onto the case",
+    saveFailed: "Could not reach the server. Try saving again.",
     saving: "Saving…",
     fromPhoto: "What is written above came from the picture — check it before saving",
     notConfigured: "Scanning is not switched on for this server yet. You can type the document name and the text and save as usual.",
@@ -111,6 +114,7 @@ export function ScanClient({
   lang: "ar" | "en";
 }) {
   const s = T[lang];
+  const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
@@ -219,6 +223,7 @@ export function ScanClient({
       return;
     }
     setSaving(true);
+    setMessage(null);
     const form = new FormData();
     form.set("caseId", String(caseId));
     form.set("Title", title);
@@ -226,10 +231,17 @@ export function ScanClient({
     form.set("Note", note);
     form.set("File", file, file.name);
     try {
-      await saveScanAction(form);
+      // The action answers instead of redirecting, so a failed save says why
+      // on this page rather than looking like a button that did nothing.
+      const result = await saveScanAction(form);
+      if (result.ok) {
+        router.push(`/documents/${result.documentId}?v=${result.version}&new=1`);
+        return;
+      }
+      setMessage({ kind: "error", text: result.message });
     } catch {
-      // A redirect from the action arrives as a thrown control flow error; any
-      // real failure leaves the button usable again.
+      setMessage({ kind: "error", text: s.saveFailed });
+    } finally {
       setSaving(false);
     }
   }
